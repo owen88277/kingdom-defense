@@ -258,11 +258,74 @@ function crab(R){
   R.part(star(.11),'house',0xf2c231,0,{p:V(.05,.25,.2),r:[-.3,0,.2]});
   R.part(ball(.05,8,6),'house',0xf4e4c8,0,{p:V(-.26,.12,.18)});R.part(ball(.04,8,6),'house',0xf8d8d0,0,{p:V(.3,.1,.1)});
 }
+
+// ---------------- 小安 (girl from Owen's pose sheet): brown bob hair, yellow shirt, patched green overalls, star wand ----------------
+function girl(R){
+  const SK=0xf6caa0,HA=0x7a4a2a,HA2=0x5e3820,SH=0xf2c64a,OV=0x5f9a3e,OV2=0x4a7f30,BO=0x7a4a24;
+  humanBones(R,{hip:.5,thigh:.23,shin:.22,spine:.07,chest:.13,neck:.2,shW:.15,upper:.17,fore:.16,legW:.075,ankle:.055,headUp:.05});
+  R.B.head.scale.setScalar(1.4);
+  R.bone('wand','wrR',0,-.04,.015,1.7,0,0);
+  R.bone('hair0','head',0,.18,-.13,.15);R.bone('hair1','hair0',0,-.08,0);R.bone('hair2','hair1',0,-.08,0);
+  // overalls + shirt
+  R.part(cyl(.12,.14,.15,12),'hips',OV,0,{p:V(0,-.03,0)});
+  R.part(cyl(.1,.115,.12),'spine',OV,0,{p:V(0,.05,0)});
+  R.part(ball(.12),'chest',SH,0,{p:V(0,.07,0),s:V(1.15,1,.95)});R.part(box(.17,.14,.04),'chest',OV,0,{p:V(0,.04,.1)});
+  R.part(box(.05,.05,.01),'chest',0x4a8fd0,0,{p:V(.04,.05,.122)});
+  for(const k of[-1,1])R.part(box(.025,.17,.02),'chest',OV2,0,{p:V(k*.06,.12,.105),r:[-.15,0,0]});
+  R.part(box(.05,.05,.01),'hips',0xe07a3a,0,{p:V(-.06,-.02,.14)});R.part(box(.045,.045,.01),'hips',0xd04a4a,0,{p:V(.07,-.07,.13)});
+  R.part(cyl(.04,.045,.06),'neck',SK,0);
+  // head, face, hair
+  R.part(ball(.15,18,14),'head',SK,0,{p:V(0,.13,0)});
+  for(const k of[-1,1]){R.part(ball(.026,10,8),'head',0x2a1a14,0,{p:V(k*.055,.13,.13),s:V(.85,1.15,.6)});R.part(ball(.008,6,4),'head',0xffffff,2,{p:V(k*.05,.14,.146)});
+    R.part(ball(.022,8,6),'head',0xf39a9a,0,{p:V(k*.085,.09,.118),s:V(1.2,.7,.4)});R.part(ball(.028,8,6),'head',SK,0,{p:V(k*.148,.12,0)});}
+  R.part(new THREE.TorusGeometry(.03,.008,6,10,Math.PI),'head',0x9a3a2a,0,{p:V(0,.085,.142),r:[0,0,Math.PI]});
+  R.part(new THREE.SphereGeometry(.165,18,12,0,Math.PI*2,0,Math.PI*.55),'head',HA,0,{p:V(0,.14,-.012),s:V(1.05,1.05,1.05)});
+  R.part(ball(.1,12,8),'head',HA,0,{p:V(0,.245,.08),s:V(1.5,.45,.8)});
+  for(const k of[-1,1])R.part(ball(.075,10,8),'head',HA2,0,{p:V(k*.135,.08,-.03),s:V(.6,1.3,.9)});
+  R.part(ball(.13,12,10),'hair0',HA,0,{p:V(0,-.06,0),s:V(1.25,1,.6)});R.part(ball(.1,10,8),'hair1',HA2,0,{p:V(0,-.05,0),s:V(1.3,1,.55)});R.part(ball(.07,8,6),'hair2',HA,0,{p:V(0,-.04,0),s:V(1.3,1,.5)});
+  for(const [s,k] of [['R',-1],['L',1]]){
+    R.part(ball(.045),'sh'+s,SH,0);R.part(caps(.034,.11),'sh'+s,SH,0,{p:V(0,-.02,0)});R.part(ball(.033),'el'+s,SK,0);R.part(limb(.032,.13,.028),'el'+s,SK,0);R.part(ball(.035,8,6),'wr'+s,SK,0,{p:V(0,-.025,0)});
+    R.part(caps(.05,.15),'th'+s,OV,0,{p:V(0,-.02,0)});R.part(ball(.045),'kn'+s,SK,0);R.part(limb(.04,.14,.036),'kn'+s,SK,0);
+    R.part(cyl(.05,.045,.1,10),'kn'+s,BO,0,{p:V(0,-.17,0)});R.part(box(.08,.06,.15),'an'+s,BO,0,{p:V(0,-.025,.035)});
+  }
+  R.part(cyl(.012,.012,.3,6),'wand',0x9a6a3a,0,{p:V(0,.1,0)});R.part(star(.06),'wand',0xffd23a,2,{p:V(0,.28,-.015)});
+}
+// ---------------- 小澈 (shark boy): shark hoodie with fin, teeth and tail, teal tunic, glowing blue sword ----------------
+function shark(R){
+  const BL=0x3f78c8,BL2=0x2d5ea8,BE=0xe9eef2,SK=0xf4c49a,TU=0x2f8f8a,BR=0x7a4a24;
+  humanBones(R,{hip:.52,thigh:.24,shin:.23,spine:.07,chest:.14,neck:.2,shW:.16,upper:.18,fore:.17,legW:.08,ankle:.055,headUp:.05});
+  R.B.head.scale.setScalar(1.4);
+  R.bone('sword','wrR',0,-.04,.015,1.7,0,0);
+  R.bone('tail0','hips',0,0,-.12,1.1);R.bone('tail1','tail0',0,-.12,0);R.bone('tail2','tail1',0,-.12,0);
+  R.part(cyl(.12,.14,.14,12),'hips',TU,0,{p:V(0,-.03,0)});R.part(torus(.125,.018),'hips',BR,0,{p:V(0,.03,0),r:[Math.PI/2,0,0]});
+  R.part(cyl(.1,.12,.12),'spine',TU,0,{p:V(0,.05,0)});R.part(ball(.13),'chest',BL,0,{p:V(0,.07,0),s:V(1.15,1,.95)});
+  R.part(box(.03,.2,.02),'chest',BR,0,{p:V(0,.06,.11),r:[0,0,.6]});
+  R.part(cyl(.04,.045,.06),'neck',SK,0);
+  R.part(ball(.12,16,12),'head',SK,0,{p:V(0,.11,.08)});
+  for(const k of[-1,1]){R.part(ball(.022,8,6),'head',0x2a1a14,0,{p:V(k*.045,.115,.19),s:V(.85,1.15,.6)});R.part(ball(.007,6,4),'head',0xffffff,2,{p:V(k*.04,.125,.203)});R.part(ball(.02,8,6),'head',0xf39a9a,0,{p:V(k*.075,.08,.175),s:V(1.2,.7,.4)});}
+  R.part(new THREE.TorusGeometry(.025,.007,6,10,Math.PI),'head',0x9a3a2a,0,{p:V(0,.07,.195),r:[0,0,Math.PI]});
+  R.part(ball(.07,10,8),'head',0x6a3a1a,0,{p:V(0,.2,.14),s:V(1.5,.45,.7)});
+  // hoodie = shark head around the face
+  R.part(ball(.2,18,14),'head',BL,0,{p:V(0,.16,-.08),s:V(1,1.05,1.05)});R.part(ball(.18,16,10),'head',BE,0,{p:V(0,.02,-.06),s:V(1.05,.45,1.05)});
+  for(let i=0;i<12;i++){const a=(i/11-.5)*2.6;R.part(cone(.018,.045,4),'head',0xffffff,0,{p:V(Math.sin(a)*.15,.12+Math.cos(a)*.14,.12),r:[Math.PI,0,a]});}
+  R.part(cone(.07,.18,4),'head',BL2,0,{p:V(0,.36,-.06),r:[-.4,0,0],s:V(.35,1,1)});
+  for(const k of[-1,1]){R.part(ball(.035,10,8),'head',0xffffff,2,{p:V(k*.12,.27,.04)});R.part(ball(.02,8,6),'head',0x111111,2,{p:V(k*.125,.27,.07)});
+    R.part(cone(.04,.12,4),'head',BL2,0,{p:V(k*.19,.08,-.02),r:[0,0,-k*1.9],s:V(.3,1,1)});}
+  R.part(cone(.08,.16,6),'tail0',BL,0,{p:V(0,-.06,0),r:[Math.PI,0,0],s:V(1,1,.7)});R.part(cone(.06,.14,6),'tail1',BL,0,{p:V(0,-.06,0),r:[Math.PI,0,0],s:V(1,1,.6)});
+  R.part(cone(.09,.12,4),'tail2',BL2,0,{p:V(0,-.06,0),s:V(1,1,.25)});
+  for(const [s,k] of [['R',-1],['L',1]]){
+    R.part(ball(.045),'sh'+s,BL,0);R.part(caps(.035,.12),'sh'+s,BL,0,{p:V(0,-.02,0)});R.part(ball(.034),'el'+s,TU,0);R.part(limb(.034,.14,.03),'el'+s,TU,0);
+    R.part(ball(.042,8,6),'wr'+s,BR,0,{p:V(0,-.025,0)});
+    R.part(caps(.052,.15),'th'+s,TU,0,{p:V(0,-.02,0)});R.part(ball(.045),'kn'+s,TU,0);R.part(limb(.045,.14,.04),'kn'+s,TU,0);
+    R.part(cyl(.055,.05,.11,10),'kn'+s,BR,0,{p:V(0,-.17,0)});R.part(box(.09,.06,.15),'an'+s,BR,0,{p:V(0,-.025,.035)});
+  }
+  R.part(cyl(.016,.016,.09,8),'sword',BR,0);R.part(box(.1,.025,.03),'sword',0x3a6aa8,1,{p:V(0,.05,0)});R.part(blade(.42,.07),'sword',0x7fe6ff,2,{p:V(0,.06,0)});
+}
 function jit(g,a,seed){const p=g.attributes.position;for(let i=0;i<p.count;i++){const k=1+(hash(i*3+seed*17)-.5)*a;p.setXYZ(i,p.getX(i)*k,p.getY(i)*k,p.getZ(i)*k);}g.computeVertexNormals();return g;}
 function hash(i){const x=Math.sin(i*127.1+311.7)*43758.5453;return x-Math.floor(x);}
 
 // ---------------- animation ----------------
-const DEFS={knight:{fn:knight,scale:1},guard:{fn:guard,scale:1},goblin:{fn:goblin,scale:1},octo:{fn:octo,scale:1},crab:{fn:crab,scale:1}};
+const DEFS={knight:{fn:knight,scale:1},guard:{fn:guard,scale:1},goblin:{fn:goblin,scale:1},octo:{fn:octo,scale:1},crab:{fn:crab,scale:1},girl:{fn:girl,scale:1},shark:{fn:shark,scale:1}};
 const CACHE={};
 export function makeChar(type){
   const R=new Rig(!CACHE[type]);DEFS[type].fn(R);const out=R.finish(CACHE[type]);CACHE[type]=out.geo;
@@ -274,11 +337,21 @@ const SW={ // attack keyframes: t (0..1) and pose offsets
           [.5,{jump:.38,tuck:1,chest:[-.28,0,0],spine:[-.15,0,0],shR:[-3.1,0,0],elR:[-1.4,0,0],shL:[-2.9,0,.3],elL:[-1.4,0,0],wrR:[-.3,0,0]}],
           [.63,{crouch:.16,chest:[.4,0,0],spine:[.32,0,0],hips:[.22,0,0],shR:[-.95,0,.12],elR:[-.05,0,0],shL:[-.85,0,-.3],elL:[-.15,0,0],wrR:[.25,0,0],lunge:.14}],
           [.8,{crouch:.13,chest:[.4,0,0],spine:[.3,0,0],hips:[.15,0,0],shR:[-.55,0,.2],elR:[-.1,0,0],shL:[-.45,0,-.2],lunge:.14}],[1,{}]],
+  girl:[[0,{}],[.2,{hips:[.25,0,0],spine:[.15,0,0],crouch:.1,shR:[-.3,0,0],elR:[-1.2,0,0]}],
+        [.45,{jump:.25,tuck:1,chest:[-.25,.3,0],shR:[-3,0,-.2],elR:[-.4,0,0],shL:[-.6,0,.9],elL:[-.5,0,0],head:[-.3,0,0]}],
+        [.62,{jump:.1,tuck:.6,chest:[.3,-.4,0],spine:[.2,-.2,0],shR:[-1.1,0,.2],elR:[-.1,0,0],shL:[.3,0,.7],head:[.1,0,0],lunge:.08}],[1,{}]],
+  shark:[[0,{}],[.2,{hips:[.35,0,0],spine:[.2,0,0],crouch:.12,shR:[.4,0,-.3],elR:[-.6,0,0],shL:[-.4,0,.3],elL:[-1.4,0,0]}],
+        [.42,{chest:[.3,-.5,0],spine:[.3,-.2,0],hips:[.3,0,0],shR:[-1.5,0,.2],elR:[-.05,0,0],shL:[.6,0,.4],lunge:.2,crouch:.08}],
+        [.6,{chest:[.3,-.7,0],spine:[.3,-.3,0],hips:[.25,0,0],shR:[-1,0,.6],elR:[-.1,0,0],shL:[.7,0,.4],lunge:.2,crouch:.08}],[1,{}]],
+  sharkAlt:[[0,{}],[.15,{hips:[.35,0,0],spine:[.2,0,0],crouch:.13,shR:[.4,0,-.3],elR:[-.6,0,0]}],
+        [.35,{jump:.45,tuck:1,flip:.25,shR:[-2.8,0,0],elR:[-.3,0,0],shL:[-2,0,.4],chest:[-.2,0,0]}],
+        [.55,{jump:.5,tuck:1,flip:.75,shR:[-1.2,0,.3],shL:[-.5,0,.5],chest:[.3,0,0],spine:[.3,0,0]}],
+        [.72,{jump:.0,flip:1,crouch:.14,hips:[.35,0,0],spine:[.3,0,0],shR:[-.4,0,.6],elR:[-.1,0,0],shL:[.5,0,.3],lunge:.1}],[1,{flip:1}]],
   guard:[[0,{}],[.3,{chest:[0,.6,0],shR:[-2.3,0,-.3],elR:[-1.4,0,0]}],[.48,{chest:[.2,-.5,0],shR:[-.5,0,.3],elR:[-.1,0,0],spine:[.25,-.2,0],lunge:.1}],[.65,{chest:[.2,-.6,0],shR:[-.25,0,.45],spine:[.25,-.25,0],lunge:.1}],[1,{}]],
   goblin:[[0,{}],[.3,{chest:[-.1,-.6,0],shR:[-1.2,0,.9],elR:[-1.8,0,0],spine:[-.1,-.2,0]}],[.46,{chest:[.25,.7,0],shR:[-1.3,0,-.9],elR:[-.2,0,0],spine:[.2,.3,0],lunge:.12}],[.64,{chest:[.25,.8,0],shR:[-.9,0,-1],elR:[-.3,0,0],spine:[.2,.3,0],lunge:.12}],[1,{}]],
 };
 function samplePose(keys,t){let i=0;while(i<keys.length-2&&keys[i+1][0]<=t)i++;const [ta,a]=keys[i],[tb,b]=keys[i+1],k=ease(clamp((t-ta)/(tb-ta),0,1));
-  const SC=n=>n==='lunge'||n==='jump'||n==='crouch'||n==='tuck';const out={};for(const n of new Set([...Object.keys(a),...Object.keys(b)])){const va=a[n]??(SC(n)?0:[0,0,0]),vb=b[n]??(SC(n)?0:[0,0,0]);out[n]=SC(n)?lerp(va,vb,k):[lerp(va[0],vb[0],k),lerp(va[1],vb[1],k),lerp(va[2],vb[2],k)];}return out;}
+  const SC=n=>n==='lunge'||n==='jump'||n==='crouch'||n==='tuck'||n==='flip';const out={};for(const n of new Set([...Object.keys(a),...Object.keys(b)])){const va=a[n]??(SC(n)?0:[0,0,0]),vb=b[n]??(SC(n)?0:[0,0,0]);out[n]=SC(n)?lerp(va,vb,k):[lerp(va[0],vb[0],k),lerp(va[1],vb[1],k),lerp(va[2],vb[2],k)];}return out;}
 
 class Char{
   constructor(type,out,R){this.type=type;this.mesh=out.mesh;this.B=out.B;this.leg=R.leg;this.tent=R.tent;
@@ -305,7 +378,7 @@ class Char{
     add('hips',0,0,sway*.03*(1-w));
     // arms: guard stance (sword forward, shield up) blended with walking swing
     const arm=Math.sin(ph);
-    const shieldUp=this.type==='goblin'?0:1;
+    const shieldUp=this.type==='knight'||this.type==='guard'?1:0;
     add('shR',-.35+(-arm*.5)*w+br*.02,0,-.18);add('elR',-.85-Math.max(0,arm)*.3*w,0,0);add('wrR',.1,0,0);
     if(shieldUp){add('shL',-.6+arm*.15*w,.0,.12);add('elL',-1.35,0,0);add('wrL',0,0,0);}
     else{add('shL',arm*.6*w-.1,0,.2);add('elL',-.5-Math.max(0,-arm)*.4*w,0,0);}
@@ -333,9 +406,9 @@ class Char{
     if(this.hit>0){this.hit=Math.max(0,this.hit-dt);const k=Math.sin(this.hit/.2*Math.PI);add('chest',-.3*k,0,0);add('head',-.3*k,0,0);}
     this.secondary(dt,s,add);
     if(s.dead!=null){const k=ease(clamp(s.dead,0,1));B.root.rotation.x=-k*1.45;B.root.position.y=k*.15;add('kn'+'R',k*.8,0,0);add('shR',-k*1.2,0,0);add('shL',-k*1.2,0,0);}
-    else{B.root.rotation.x=0;B.root.position.y=AP.jump;}
+    else{const th=AP.flip<1?-AP.flip*Math.PI*2:0,hc=.42;B.root.rotation.x=th;B.root.position.y=AP.jump+hc*(1-Math.cos(th));B.root.position.z=-hc*Math.sin(th);}
   }
-  atkPose(s,add){const o={lunge:0,jump:0,crouch:0,tuck:0};if(s.atk==null||s.atk<0||!SW[this.type])return o;const P=samplePose(SW[this.type],s.atk);
+  atkPose(s,add){const o={lunge:0,jump:0,crouch:0,tuck:0,flip:0};const key=s.alt&&SW[this.type+'Alt']?this.type+'Alt':this.type;if(s.atk==null||s.atk<0||!SW[key])return o;const P=samplePose(SW[key],s.atk);
     for(const n in P){if(n in o){o[n]=P[n];continue;}add(n,...P[n]);}return o;}
   // springy secondary motion: plume, cape, ears, bandana tails
   secondary(dt,s,add){
@@ -344,6 +417,8 @@ class Char{
     const swing=Math.sin(this.phase*2)*.08*this.walkW;
     if(this.B.cape0){const back=step('cape',.15+s.speed*.25+clamp(acc*.02,-.2,.3),30,6);for(let i=0;i<4;i++)add('cape'+i,-(back*(.5+i*.25))*(i?.5:1)+swing*.4,0,this.lean*.3);}
     if(this.B.plume0){const p=step('plume',-s.speed*.12+swing,70,7);for(let i=0;i<3;i++)add('plume'+i,p*(1+i*.4),0,-this.lean*.4);}
+    if(this.B.hair0){const h=step('hair',s.speed*.5+swing*1.5+clamp(acc*.02,-.3,.3),50,6);for(let i=0;i<3;i++)add('hair'+i,h*(.4+i*.3),0,this.lean*.3);}
+    if(this.B.tail0&&this.type==='shark'){const tl=step('stail',s.speed*.4,40,5);for(let i=0;i<3;i++)add('tail'+i,-tl*.4,Math.sin(this.t*3+i)*.25*(1-this.walkW*.5)+Math.sin(this.phase+i)*.3*this.walkW,0);}
     if(this.B.earR){const e=step('ear',swing*2+clamp(acc*.01,-.2,.2),120,6);add('earR',0,0,-e);add('earL',0,0,e);add('earR2',0,0,-e*.6);add('earL2',0,0,e*.6);
       const tl=step('tail',s.speed*.3+swing,40,5);add('tail0',tl,0,0);add('tail1',tl*.6,0,0);}
   }

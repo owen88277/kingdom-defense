@@ -39,6 +39,7 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 .card h1{margin:0 0 6px;font:900 30px/1.2 "Noto Serif TC",serif;color:#ffcf5a;letter-spacing:.06em;text-shadow:0 3px 0 #000}
 .card p{margin:6px 0 14px;font:600 15px/1.6 sans-serif;color:#f4dfb6}
 .card .btn{font-size:18px;padding:12px 26px}
+.hc{pointer-events:auto;cursor:pointer;width:84px;padding:8px 4px;border-radius:12px;border:2px solid #7a5a30;background:#2e1c0d;font:800 14px/1.5 sans-serif;color:#ffe9b8}.hc i{display:block;font-style:normal;font-size:32px}.hc.on{border-color:#ffd23a;background:#6b4a1a;box-shadow:0 0 12px #ffcf5a}
 .stars{font-size:40px;letter-spacing:6px;color:#ffd23a;text-shadow:0 2px 0 #000}
 #load{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#2b1d14}
 #load h1{margin:0;font:900 34px/1.2 "Noto Serif TC",serif;color:#e8b84a;text-shadow:0 3px 0 #000}
@@ -53,7 +54,7 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 <div class="hud br"><div class="btn glow" id="wave">💀 第一波</div></div>
 <div id="menu"></div>
 <div id="tip"></div>
-<div class="ov" id="start" style="display:none"><div class="card"><h1>王國防線 3D</h1><p>試做版・第一關 西岸礁石<br>單指拖曳移動畫面，兩指縮放與旋轉<br>點空地蓋塔，點地面派騎士過去</p><div class="btn" id="go">開始</div></div></div>
+<div class="ov" id="start" style="display:none"><div class="card"><h1>王國防線 3D</h1><p>試做版・第一關 西岸礁石<br>單指拖曳移動畫面，兩指縮放與旋轉<br>點空地蓋塔，點地面派英雄過去</p><div id="pick" style="display:flex;gap:10px;justify-content:center;margin-bottom:14px"></div><div class="btn" id="go">開始</div></div></div>
 <div class="ov" id="end" style="display:none"><div class="card"><h1 id="endT"></h1><div class="stars" id="endS"></div><p id="endP"></p><div class="btn" id="again">再玩一次</div></div></div>
 <script type="module">
 import * as THREE from './three.min.js';
@@ -78,7 +79,12 @@ const TOWERS={
   artillery:{name:'砲塔',cost:[125,220,320],range:[150,160,175],dmg:[[10,20],[20,35],[35,60]],rate:[3,3,2.8],kind:'phys',splash:[50,55,62]},
 };
 const TWH={archer:[80,86,84],mage:[86,96,92],barracks:[70,64,80],artillery:[52,62,72]};
-const HERO={name:'騎士 亞瑟',hp:220,dmg:[10,16],armor:.3,spd:110,guard:75,respawn:15,skillCd:8,skillR:62,skillDmg:30};
+const HEROES={
+  knight:{key:'knight',name:'騎士 亞瑟',icon:'🛡️',sicon:'🌪️',model:'knight',sc:3.9,hp:220,dmg:[10,16],armor:.3,spd:110,guard:75,respawn:15,skillCd:8,skillR:62,skillDmg:30,atkDur:.95,hitAt:.62},
+  girl:{key:'girl',name:'小安',icon:'⭐',sicon:'🌟',model:'girl',sc:4.4,hp:150,dmg:[9,14],armor:.1,spd:100,guard:130,ranged:13,respawn:15,skillCd:8,skillDmg:30,atkDur:.8,hitAt:.6},
+  shark:{key:'shark',name:'小澈',icon:'🦈',sicon:'🌊',model:'shark',sc:4.3,hp:200,dmg:[12,18],armor:.2,spd:115,guard:75,respawn:15,skillCd:10,skillDmg:45,waveDmg:30,atkDur:.75,altDur:1.1,hitAt:.45},
+};
+let HERO=HEROES.knight;
 const DECK=0.45;
 
 // ================= helpers =================
@@ -398,7 +404,9 @@ function updateAllies(dt){
     if(a.dead){a.respawnT-=dt;if(a.isHero){$('heroDead').textContent=Math.ceil(a.respawnT);}
       if(a.respawnT<=0){a.dead=false;a.hp=a.max;a.mesh.visible=true;if(a.isHero){const s=W(LV.heroSpawn);a.x=s[0];a.z=s[1];a.goal=null;$('heroDead').style.display='none';}else{a.x=a.tower.x;a.z=a.tower.z;}}continue;}
     if(a.atk>0)a.atk=Math.max(0,a.atk-dt);
-    if(a.hitT>0){a.hitT-=dt;if(a.hitT<=0&&a.hitE&&!a.hitE.dead){const dm=a.isHero?HERO.dmg:a.dmg,e=a.hitE;hurt(e,rnd(dm[0],dm[1]),'phys');sfx('hit');puff(e.x,e.y+2,e.z,0xffffff,3,.3,3,.25,0,true);if(a.isHero)puff(e.x,e.y+.3,e.z,0xd9cba8,6,.6,4,.5);}}
+    if(a.hitT>0){a.hitT-=dt;if(a.hitT<=0&&a.isHero&&a.alt){swordWave(a.x,a.z,a.hd,HERO.waveDmg);}
+    if(a.hitT<=0&&a.isHero&&HERO.ranged&&a.hitE&&!a.hitE.dead){const dm=HERO.dmg;fire('star',new THREE.Vector3(a.x+Math.sin(a.hd)*1.2,a.y+4.5,a.z+Math.cos(a.hd)*1.2),a.hitE,rnd(dm[0],dm[1]),.45);a.hitE=null;}
+    if(a.hitT<=0&&a.hitE&&!a.hitE.dead){const dm=a.isHero?HERO.dmg:a.dmg,e=a.hitE;hurt(e,rnd(dm[0],dm[1]),'phys');sfx('hit');puff(e.x,e.y+2,e.z,0xffffff,3,.3,3,.25,0,true);if(a.isHero)puff(e.x,e.y+.3,e.z,0xd9cba8,6,.6,4,.5);}}
     const home=a.isHero?(a.goal||{x:a.x,z:a.z}):rallyOf(a),reach=a.isHero?HERO.guard/10:a.tower.range;
     if(a.target&&(a.target.dead||(a.target.blocker&&a.target.blocker!==a&&!a.isHero&&false)))a.target=null;
     if(a.isHero&&a.goal){a.target&&a.target.blocker===a&&(a.target.blocker=null);a.target=null;}
@@ -408,7 +416,12 @@ function updateAllies(dt){
     let tx,tz,moving=false;
     if(a.target){const e=a.target;const side=e.blocker&&e.blocker!==a?(a.i%2?1:-1):1;tx=e.x+(e.flip?-1:1)*1.6*side;tz=e.z+.2;
       const d=Math.hypot(e.x-a.x,e.z-a.z);
-      if(d<2.3){if(!e.blocker)e.blocker=a;a.atkT-=dt;if(a.atkT<=0){a.atkT=a.isHero?1.05:1;a.atkDur=a.isHero?.95:.6;a.atk=a.atkDur;a.hitT=a.atkDur*(a.isHero?.62:.48);a.hitE=e;}
+      const ranged=a.isHero&&HERO.ranged;
+      if(ranged&&d<=HERO.ranged+1){a.atkT-=dt;if(a.atkT<=0){a.atkT=1.1;a.atkDur=HERO.atkDur;a.alt=false;a.atk=a.atkDur;a.hitT=a.atkDur*HERO.hitAt;a.hitE=e;}a.hd=Math.atan2(e.x-a.x,e.z-a.z);tx=a.x;tz=a.z;}
+      else if(!ranged&&d<2.3){if(!e.blocker)e.blocker=a;a.atkT-=dt;if(a.atkT<=0){
+          if(a.isHero){a.swings=(a.swings||0)+1;a.alt=HERO.key==='shark'&&a.swings%5===0;a.atkDur=a.alt?HERO.altDur:HERO.atkDur;a.atkT=a.atkDur+.1;a.hitT=a.atkDur*(a.alt?.62:HERO.hitAt);}
+          else{a.atkT=1;a.atkDur=.6;a.alt=false;a.hitT=.29;}
+          a.atk=a.atkDur;a.hitE=e;}
         a.hd=Math.atan2(e.x-a.x,e.z-a.z);tx=a.x;tz=a.z;}
       const hd=a.isHero?0:Math.hypot(e.x-a.tower.rally.x,e.z-a.tower.rally.z);if(hd>reach+3){if(e.blocker===a)e.blocker=null;a.target=null;}
     }else{tx=home.x;tz=home.z;if(a.isHero&&!a.dead&&!a.target)a.hp=Math.min(a.max,a.hp+a.max*.03*dt);}
@@ -416,12 +429,12 @@ function updateAllies(dt){
     if(d>.15){const st=Math.min(d,spd*dt);a.x+=dx/d*st;a.z+=dz/d*st;moving=true;a.walk+=dt*spd*1.1;a.hd=Math.atan2(dx,dz);}
     else if(a.isHero&&a.goal){a.goal=null;marker.visible=false;}
     a.y=unitY(a.x,a.z);
-    a.ch.update(dt,{speed:moving?spd/a.ch.sc:0,heading:a.hd,atk:a.atk>0?1-a.atk/a.atkDur:-1});a.mesh.position.set(a.x,a.y,a.z);setBar(a.bar,a.hp/a.max,a.x,a.y+(a.isHero?7.9:5.8),a.z);
+    a.ch.update(dt,{speed:moving?spd/a.ch.sc:0,heading:a.hd,atk:a.atk>0?1-a.atk/a.atkDur:-1,alt:a.alt});a.mesh.position.set(a.x,a.y,a.z);setBar(a.bar,a.hp/a.max,a.x,a.y+(a.isHero?7.9:5.8),a.z);
   }
   if(hero){$('heroHp').style.width=(hero.dead?0:hero.hp/hero.max*100)+'%';}
 }
 function makeHero(){const s=W(LV.heroSpawn);hero={isHero:true,i:0,hp:HERO.hp,max:HERO.hp,armor:HERO.armor,x:s[0],z:s[1],y:0,walk:0,atk:0,atkT:0,target:null,dead:false,flip:true,goal:null,skillT:0};
-  hero.ch=newChar('knight',3.9);hero.mesh=hero.ch.mesh;hero.hd=-Math.PI/2;hero.bar=makeBar(2.6,true);allies.push(hero);}
+  hero.ch=newChar(HERO.model,HERO.sc);$('heroBtn').textContent='';$('heroBtn').insertAdjacentHTML('afterbegin',`<span style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:32px">${HERO.icon}</span><div class="hp"><i id="heroHp"></i></div><div class="dead" id="heroDead"></div>`);$('skill').firstChild.textContent=HERO.sicon;hero.mesh=hero.ch.mesh;hero.hd=-Math.PI/2;hero.bar=makeBar(2.6,true);allies.push(hero);}
 
 // ---------- towers ----------
 function buildTower(spot,type){const def=TOWERS[type];if(G.gold<def.cost[0])return;G.gold-=def.cost[0];sfx('build');
@@ -446,6 +459,7 @@ const shellGeo=new THREE.SphereGeometry(.5,10,8),shellMat=std(0x2a2a2a,{metalnes
 function fire(kind,o,e,dmg,T,splash){let m;
   if(kind==='arrow'){m=new THREE.Mesh(arrowGeo,arrowMat);sfx('arrow');}
   else if(kind==='bolt'){m=new THREE.Mesh(boltGeo,boltMat);const g=new THREE.Mesh(boltGeo,boltGlow);g.scale.setScalar(2);m.add(g);sfx('magic');}
+  else if(kind==='star'){m=new THREE.Mesh(starGeo,starMat);sfx('magic');}
   else{m=new THREE.Mesh(shellGeo,shellMat);puff(o.x,o.y,o.z,0xcfc6b8,5,.6,2,.6,-1);}
   m.castShadow=true;m.position.copy(o);scene.add(m);const tp=kind==='shell'?enemyPos(e,T):null;
   shots.push({kind,m,o:o.clone(),e,dmg,T,t:0,splash,tp:tp?{x:tp.x,z:tp.z,y:unitY(tp.x,tp.z)}:null});}
@@ -453,15 +467,28 @@ function updateShots(dt){for(let i=shots.length-1;i>=0;i--){const s=shots[i];s.t
   let tx,ty,tz;if(s.tp){tx=s.tp.x;ty=s.tp.y;tz=s.tp.z;}else{tx=s.e.x;tz=s.e.z;ty=s.e.y+s.e.D.h*.5;}
   const arc=s.kind==='shell'?12:s.kind==='arrow'?3.5:1;const p=new THREE.Vector3(lerp(s.o.x,tx,k),lerp(s.o.y,ty,k)+Math.sin(k*Math.PI)*arc,lerp(s.o.z,tz,k));
   if(s.kind==='arrow'){s.m.lookAt(p.x*2-s.m.position.x,p.y*2-s.m.position.y,p.z*2-s.m.position.z);}
+  if(s.kind==='star'){s.m.rotation.z+=dt*12;s.m.rotation.y=cam.yaw;if(Math.random()<.5)puff(p.x,p.y,p.z,0xffe27a,1,.2,.5,.3,0,true);}
   if(s.kind==='bolt'&&Math.random()<.5)puff(p.x,p.y,p.z,0xc488ff,1,.25,.5,.3,0,true);
   s.m.position.copy(p);
   if(k>=1){scene.remove(s.m);shots.splice(i,1);
     if(s.kind==='shell'){explosion(tx,tz);for(const e of enemies)if(!e.dead&&Math.hypot(e.x-tx,e.z-tz)<s.splash)hurt(e,s.dmg*(1-.5*Math.hypot(e.x-tx,e.z-tz)/s.splash),'phys');}
-    else if(!s.e.dead){hurt(s.e,s.dmg,s.kind==='bolt'?'magic':'phys');if(s.kind==='bolt')puff(tx,ty,tz,0xb26bff,6,.4,4,.4,0,true);}}}}
+    else if(!s.e.dead){hurt(s.e,s.dmg,s.kind==='bolt'?'magic':'phys');if(s.kind==='bolt')puff(tx,ty,tz,0xb26bff,6,.4,4,.4,0,true);if(s.kind==='star')puff(tx,ty,tz,0xffe27a,6,.35,4,.4,0,true);}}}}
 
 // ---------- hero skill: tornado ----------
 const tornados=[];
+const starGeo=(()=>{const sh=new THREE.Shape();for(let i=0;i<10;i++){const a=i/10*Math.PI*2+Math.PI/2,r=i%2?.32:.75;i?sh.lineTo(Math.cos(a)*r,Math.sin(a)*r):sh.moveTo(Math.cos(a)*r,Math.sin(a)*r);}return new THREE.ExtrudeGeometry(sh,{depth:.15,bevelEnabled:false});})();
+const starMat=new THREE.MeshBasicMaterial({color:0xffd84a});
+const waves=[];const waveMat=new THREE.MeshBasicMaterial({color:0x2fc8ff,transparent:true,opacity:.85,depthWrite:false,side:THREE.DoubleSide});
+const waveGeo=new THREE.TorusGeometry(2.2,.35,6,20,Math.PI);
+function swordWave(x,z,hd,dmg){const m=new THREE.Mesh(waveGeo,waveMat);m.position.set(x,unitY(x,z)+2.2,z);m.rotation.set(0,hd,Math.PI/2,'YXZ');scene.add(m);waves.push({m,x,z,dx:Math.sin(hd),dz:Math.cos(hd),d:0,dmg,hit:new Set()});sfx('magic');}
+function updateWaves3(dt){for(let i=waves.length-1;i>=0;i--){const w=waves[i],st=30*dt;w.x+=w.dx*st;w.z+=w.dz*st;w.d+=st;w.m.position.set(w.x,unitY(w.x,w.z)+2.2,w.z);w.m.material.opacity=.85*(1-w.d/26);
+  if(Math.random()<.6)puff(w.x,w.m.position.y,w.z,0x9ff4ff,1,.3,1,.3,0,true);
+  for(const e of enemies)if(!e.dead&&!w.hit.has(e)&&Math.hypot(e.x-w.x,e.z-w.z)<2.8){w.hit.add(e);hurt(e,w.dmg,'phys');puff(e.x,e.y+2,e.z,0x9ff4ff,4,.3,3,.3,0,true);}
+  if(w.d>26){scene.remove(w.m);waves.splice(i,1);}}}
 function heroSkill(){if(!hero||hero.dead||hero.skillT>0||!G.running)return;hero.skillT=HERO.skillCd;
+  if(HERO.key==='girl'){const list=enemies.filter(e=>!e.dead&&e.s>=0&&Math.hypot(e.x-hero.x,e.z-hero.z)<16).slice(0,8);hero.atk=hero.atkDur=HERO.atkDur;hero.alt=false;
+    list.forEach((e,i)=>setTimeout(()=>{if(!e.dead)fire('star',new THREE.Vector3(e.x+rnd(-3,3),e.y+22,e.z+rnd(-3,3)),e,HERO.skillDmg,.55);},i*120/G.speed));if(!list.length)tip('附近沒有敵人');return;}
+  if(HERO.key==='shark'){hero.alt=true;hero.atk=hero.atkDur=HERO.altDur;for(let i=0;i<7;i++)setTimeout(()=>{if(hero.dead)return;swordWave(hero.x,hero.z,hero.hd+(i-3)*.32,HERO.skillDmg);},(400+i*90)/G.speed);return;}
   const g=new THREE.Group();const mat=new THREE.MeshBasicMaterial({color:0xcfefff,transparent:true,opacity:.45,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending});
   for(let i=0;i<5;i++){const r=new THREE.Mesh(new THREE.TorusGeometry(1+i*.9,.18,6,24),mat);r.rotation.x=Math.PI/2;r.position.y=.6+i*1.4;g.add(r);}
   g.position.set(hero.x,hero.y,hero.z);scene.add(g);tornados.push({g,t:0,mat});
@@ -526,16 +553,16 @@ $('heroBtn').onclick=()=>{if(hero&&!hero.dead){cam.tx=hero.x;cam.tz=hero.z;updat
 $('spd').onclick=()=>{G.speed=G.speed===1?2:1;$('spd').textContent=G.speed===1?'▶ 1x':'⏩ 2x';};
 $('pause').onclick=()=>{G.paused=!G.paused;$('pause').textContent=G.paused?'▶':'⏸';};
 $('again').onclick=()=>location.reload();
-$('go').onclick=()=>{$('start').style.display='none';try{AC=new (window.AudioContext||window.webkitAudioContext)();}catch(e){}G.running=true;
+$('go').onclick=()=>{$('start').style.display='none';makeHero();try{AC=new (window.AudioContext||window.webkitAudioContext)();}catch(e){}G.running=true;
   intro=1;if(innerHeight>innerWidth)tip('手機橫放可以看到整張地圖');const el=document.documentElement;if(el.requestFullscreen&&matchMedia('(pointer:coarse)').matches)el.requestFullscreen().catch(()=>{});};
 let intro=0;
-window.DBG={get G(){return G},buildTower,spotObjs,startWave,upgradeTower,towers,enemies,cam,updateCam};
+window.DBG={get G(){return G},get hero(){return hero},HEROES,setHero:k=>{HERO=HEROES[k];},buildTower,spotObjs,startWave,upgradeTower,towers,enemies,cam,updateCam};
 
 // ================= loop =================
 const clock=new THREE.Timer();
 function frame(){requestAnimationFrame(frame);clock.update();const rdt=Math.min(clock.getDelta(),.05);waterU.uTime.value+=rdt;
   if(intro>0){intro=Math.max(0,intro-rdt*.6);}
-  if(G&&G.running&&!G.paused){const dt=rdt*G.speed;G.t+=dt;updateWaves(dt);updateTowers(dt);updateEnemies(dt);updateAllies(dt);updateShots(dt);updateTornados(dt);}
+  if(G&&G.running&&!G.paused){const dt=rdt*G.speed;G.t+=dt;updateWaves(dt);updateTowers(dt);updateEnemies(dt);updateAllies(dt);updateShots(dt);updateTornados(dt);updateWaves3(dt);}
   else if(G){updateEnemies(0);updateAllies(0);}
   for(let i=fx.length-1;i>=0;i--){const p=fx[i];p.life-=rdt;p.vy-=p.grav*rdt;p.m.position.x+=p.vx*rdt;p.m.position.y+=p.vy*rdt;p.m.position.z+=p.vz*rdt;p.m.scale.multiplyScalar(1+rdt*p.grow);p.m.material.opacity=Math.max(0,p.life/p.max)*.9;
     if(p.life<=0){scene.remove(p.m);p.m.material.dispose();fx.splice(i,1);}}
@@ -565,9 +592,9 @@ const STATIC_BB=[];
     const cv=document.createElement('canvas');cv.width=Math.ceil(x1-x0);cv.height=Math.ceil(y1-y0);const g=cv.getContext('2d');g.translate(-x0,-y0);
     for(const n of['flag','body','sail','figurehead'])pp(g,P,n,0);imgTex('ship',cv);
     const ship=standee('ship',15);const s=ROUTE[0];ship.position.set(s[0]-9,-.6,s[1]-1);scene.add(ship);STATIC_BB.push(ship);bobbers.push({o:ship,ph:0,y:-.7});}
-  makeSpots();makeHero();
+  makeSpots();
+  {const pk=$('pick');for(const k in HEROES){const h=HEROES[k],d=document.createElement('div');d.className='hc'+(h===HERO?' on':'');d.innerHTML=`<i>${h.icon}</i>${h.name}`;d.onclick=()=>{HERO=h;pk.querySelectorAll('.hc').forEach(x=>x.classList.remove('on'));d.classList.add('on');};pk.appendChild(d);}}
   G={gold:LV.gold,lives:LV.lives,wave:0,t:0,queue:[],nextT:-1,speed:1,paused:false,running:false,over:false};
-  $('heroBtn').style.backgroundImage=`url(${PUPS.knight.parts.head.s})`;
   ui();$('load').style.display='none';$('start').style.display='flex';
   frame();
 })();
