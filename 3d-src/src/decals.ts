@@ -1,3 +1,4 @@
+// @ts-nocheck
 // Hand-painted decal atlases (1024², four 512² slots): faces, the knight's tabard, and Owen's lion shield art.
 const S=512;
 function slot(g,i,fn){g.save();g.translate((i%2)*S,Math.floor(i/2)*S);g.beginPath();g.rect(0,0,S,S);g.clip();fn(g);g.restore();}

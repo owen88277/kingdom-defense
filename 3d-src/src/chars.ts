@@ -1,3 +1,4 @@
+// @ts-nocheck
 // 王國防線 3D — character designs.
 // Each character = a skeleton (bones) + a list of SDF "sculpt" primitives glued to bones.
 // tools/bake.mjs melts the primitives into one smooth skin (surface nets), paints it and computes

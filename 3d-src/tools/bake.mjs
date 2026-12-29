@@ -1,9 +1,9 @@
 // Bakes the sculpted characters in ../chars.js into smooth skinned meshes: node tools/bake.mjs [name ...]
 // Surface nets over a signed distance field, Newton-projected vertices, smooth normals from the field gradient,
 // painted vertex colours + PBR values, decal UVs, and skin weights that blend across joints.
-import * as THREE from '../three.min.js';
+import * as THREE from 'three';
 import fs from 'fs';
-import {BONES,SCULPT,RES,DECALS,PBR,TRIS} from '../chars.js';
+import {BONES,SCULPT,RES,DECALS,PBR,TRIS} from '../src/chars.ts';
 
 class RB{constructor(){this.B={};this.list=[];}
   bone(name,parent,x,y,z,rx=0,ry=0,rz=0){const b=new THREE.Bone();b.name=name;b.position.set(x,y,z);b.rotation.set(rx,ry,rz);if(parent)this.B[parent].add(b);this.B[name]=b;this.list.push(b);b.userData={};return b;}}
@@ -183,7 +183,7 @@ function bake(type){
   const head=Buffer.from(JSON.stringify({v:1,nv,ni,big,bones:R.list.map(b=>b.name)}));const hl=Buffer.alloc(4);hl.writeUInt32LE(head.length);
   const pad=Buffer.alloc((4-(4+head.length)%4)%4);
   const out=Buffer.concat([hl,head,pad,...chunks.flatMap(c=>[c,Buffer.alloc((4-c.length%4)%4)])]);
-  fs.writeFileSync(new URL(`../models/${type}.bin`,import.meta.url),out);
+  fs.writeFileSync(new URL(`../public/models/${type}.bin`,import.meta.url),out);
   console.log(`${type}: ${nv} verts, ${ni/3} tris, ${(out.length/1024).toFixed(0)} KB, ${((Date.now()-t0)/1000).toFixed(1)}s`);
 }
 const names=process.argv.slice(2);for(const n of (names.length?names:Object.keys(SCULPT)))bake(n);

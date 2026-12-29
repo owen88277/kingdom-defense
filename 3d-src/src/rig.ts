@@ -1,13 +1,14 @@
+// @ts-nocheck
 // 王國防線 3D: real 3D characters with full skeletons (shoulder, elbow, wrist, spine, neck, hip, knee, ankle,
 // plus cape / plume / ears / tentacle chains) and procedural, human-like motion.
 // Every character is ONE skinned mesh (+ an ink outline that shares its skeleton), so many can be on screen.
-import * as THREE from './three.min.js';
+import * as THREE from 'three';
 
 const V=(x,y,z)=>new THREE.Vector3(x,y,z);
 const clamp=(v,a,b)=>v<a?a:v>b?b:v,lerp=(a,b,t)=>a+(b-a)*t;
 const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
 const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
-import {BONES,DECALS} from './chars.js';
+import {BONES,DECALS} from './chars';
 
 // ---------------- skeleton builder ----------------
 class Rig{constructor(){this.B={};this.list=[];}
