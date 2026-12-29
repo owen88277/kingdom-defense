@@ -7,329 +7,71 @@ const V=(x,y,z)=>new THREE.Vector3(x,y,z);
 const clamp=(v,a,b)=>v<a?a:v>b?b:v,lerp=(a,b,t)=>a+(b-a)*t;
 const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
 const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+import {BONES,DECALS} from './chars.js';
 
-// ---------------- materials ----------------
-export const MATS=[
-  new THREE.MeshStandardMaterial({vertexColors:true,roughness:.78,metalness:0}),          // 0 cloth / skin / wood
-  new THREE.MeshStandardMaterial({vertexColors:true,roughness:.32,metalness:.85}),        // 1 metal
-  new THREE.MeshBasicMaterial({vertexColors:true}),                                       // 2 glowing (eyes)
-  new THREE.MeshStandardMaterial({roughness:.6,metalness:.1,color:0xffffff}),            // 3 textured (shield art)
-];
-const OUTLINE=new THREE.MeshBasicMaterial({color:0x1a120c,side:THREE.BackSide});
-OUTLINE.onBeforeCompile=sh=>{sh.vertexShader=sh.vertexShader.replace('#include <skinning_vertex>','#include <skinning_vertex>\n transformed+=normalize(objectNormal)*0.011;');};
-export function setShieldArt(img,crop){const c=document.createElement('canvas');c.width=256;c.height=320;const g=c.getContext('2d');
-  g.drawImage(img,crop[0],crop[1],crop[2],crop[3],0,0,256,320);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;MATS[3].map=t;MATS[3].needsUpdate=true;}
-
-// ---------------- builder ----------------
-class Rig{
-  constructor(build){this.B={};this.list=[];this.parts=[];this.build=build;}
+// ---------------- skeleton builder ----------------
+class Rig{constructor(){this.B={};this.list=[];}
   bone(name,parent,x,y,z,rx=0,ry=0,rz=0){const b=new THREE.Bone();b.name=name;b.position.set(x,y,z);b.rotation.set(rx,ry,rz);
-    if(parent)this.B[parent].add(b);this.B[name]=b;this.list.push(b);b.userData.rest=b.rotation.clone();return b;}
-  // a rigid part glued to one bone. geo is in the bone's local space after o.p / o.r / o.s
-  part(geo,bone,color,mat=0,o={}){if(!this.build)return;const g=geo.index?geo.toNonIndexed():geo.clone();
-    const m=new THREE.Matrix4().compose(o.p||V(0,0,0),new THREE.Quaternion().setFromEuler(new THREE.Euler(...(o.r||[0,0,0]))),o.s||V(1,1,1));g.applyMatrix4(m);
-    this.parts.push({g,bones:[bone],mat,color:new THREE.Color(color),fn:null});}
-  // a smooth chain part: geometry runs along -Y from the first bone, weights blend between neighbours
-  chain(geo,bones,seg,color,mat=0){if(!this.build)return;const g=geo.index?geo.toNonIndexed():geo.clone();this.parts.push({g,bones,mat,color:new THREE.Color(color),seg,chain:true});}
-  finish(cache){
-    const root=this.list[0];root.updateMatrixWorld(true);
-    let geo=cache;
-    if(!geo){
-      const pos=[],nor=[],col=[],uv=[],si=[],sw=[],groups=[[],[],[],[]];
-      for(const p of this.parts)groups[p.mat].push(p);
-      const gs=[];let start=0;
-      groups.forEach((list,mi)=>{let cnt=0;for(const p of list){const g=p.g,P=g.attributes.position,N=g.attributes.normal,U=g.attributes.uv;
-          const bi=p.bones.map(b=>this.list.indexOf(this.B[b]));
-          const M=this.B[p.bones[0]].matrixWorld,NM=new THREE.Matrix3().getNormalMatrix(M);const v=new THREE.Vector3(),n=new THREE.Vector3();
-          for(let i=0;i<P.count;i++){v.fromBufferAttribute(P,i);n.fromBufferAttribute(N,i);
-            if(p.chain){const d=-v.y/p.seg,k=Math.floor(d),f=d-k;const a=clamp(k,0,bi.length-1);let b2=a,w2=0;
-              if(f>.5&&k+1<bi.length){b2=k+1;w2=smooth(.5,1,f)*.5;}else if(f<=.5&&k-1>=0){b2=k-1;w2=(1-smooth(0,.5,f))*.5;}
-              // put the vertex into bind space: chain bones are straight along -Y below the first bone
-              si.push(bi[a],bi[b2],0,0);sw.push(1-w2,w2,0,0);}
-            else{si.push(bi[0],0,0,0);sw.push(1,0,0,0);}
-            v.applyMatrix4(M);n.applyMatrix3(NM).normalize();pos.push(v.x,v.y,v.z);nor.push(n.x,n.y,n.z);col.push(p.color.r,p.color.g,p.color.b);
-            uv.push(U?U.getX(i):0,U?U.getY(i):0);cnt++;}}
-        if(cnt){gs.push([start,cnt,mi]);start+=cnt;}});
-      geo=new THREE.BufferGeometry();
-      geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));
-      geo.setAttribute('color',new THREE.Float32BufferAttribute(col,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
-      geo.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(si,4));geo.setAttribute('skinWeight',new THREE.Float32BufferAttribute(sw,4));
-      for(const [s,c,m] of gs)geo.addGroup(s,c,m);geo.computeBoundingSphere();geo.boundingSphere.radius*=1.6;
-    }
-    const mesh=new THREE.SkinnedMesh(geo,MATS);mesh.add(root);mesh.updateMatrixWorld(true);const sk=new THREE.Skeleton(this.list);mesh.bind(sk);
-    const ol=new THREE.SkinnedMesh(geo,OUTLINE);ol.bind(sk,mesh.bindMatrix);mesh.add(ol);
-    mesh.castShadow=true;mesh.frustumCulled=false;ol.frustumCulled=false;
-    return{mesh,geo,B:this.B};
-  }
-}
+    if(parent)this.B[parent].add(b);this.B[name]=b;this.list.push(b);b.userData.rest=b.rotation.clone();b.userData.restPos=b.position.clone();return b;}}
 
-// ---------------- geometry helpers (all along -Y from the joint unless noted) ----------------
-const limb=(r,len,r2)=>{const g=new THREE.CylinderGeometry(r2??r,r,len,10,1);g.translate(0,-len/2,0);return g;};
-const caps=(r,len)=>{const g=new THREE.CapsuleGeometry(r,len,4,10);g.translate(0,-len/2,0);return g;};
-const ball=(r,ws=12,hs=9)=>new THREE.SphereGeometry(r,ws,hs);
-const box=(x,y,z)=>new THREE.BoxGeometry(x,y,z);
-const cyl=(r1,r2,h,s=12)=>new THREE.CylinderGeometry(r1,r2,h,s);
-const cone=(r,h,s=10)=>new THREE.ConeGeometry(r,h,s);
-const torus=(R,r,s=16)=>new THREE.TorusGeometry(R,r,6,s);
-function taper(r0,r1,len,seg=12,rs=9){const g=new THREE.CylinderGeometry(r0,r1,len,rs,seg);g.translate(0,-len/2,0);return g;}
-function heater(w,h,d){const s=new THREE.Shape();s.moveTo(-w/2,h/2);s.lineTo(w/2,h/2);s.lineTo(w/2,0);s.quadraticCurveTo(w/2,-h*.35,0,-h/2);s.quadraticCurveTo(-w/2,-h*.35,-w/2,0);s.closePath();
-  const g=new THREE.ExtrudeGeometry(s,{depth:d,bevelEnabled:true,bevelSize:.012,bevelThickness:.012,bevelSegments:1,curveSegments:8});g.translate(0,0,-d/2);
-  const f=new THREE.ShapeGeometry(s,8);const uv=f.attributes.uv,p=f.attributes.position;for(let i=0;i<p.count;i++)uv.setXY(i,(p.getX(i)+w/2)/w,(p.getY(i)+h/2)/h);f.translate(0,0,d/2+.014);return[g,f];}
-function blade(len,w,curve=0){const s=new THREE.Shape();s.moveTo(-w/2,0);s.lineTo(w/2,0);s.quadraticCurveTo(w/2+curve,len*.6,w*.1+curve*1.2,len);s.lineTo(-w/2+curve*.6,len*.82);s.closePath();
-  const g=new THREE.ExtrudeGeometry(s,{depth:.014,bevelEnabled:true,bevelSize:.006,bevelThickness:.006,bevelSegments:1,curveSegments:6});g.translate(0,0,-.007);return g;}
-function cloth(w0,w1,len,seg=8,curl=.06){const g=new THREE.PlaneGeometry(1,len,4,seg);const p=g.attributes.position;
-  for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),t=.5-y/len;const w=lerp(w0,w1,t);p.setXYZ(i,x*w,-t*len,-Math.cos(x*Math.PI)*curl*(.6+t));}g.computeVertexNormals();return g;}
+// ---------------- materials: PBR values, decals (faces, tabard, lion shield) come from the baked vertex data ----------------
 
-// ---------------- humanoid skeleton ----------------
-function humanBones(R,d){
-  const {hip,thigh,shin,spine,chest,neck,shW,upper,fore,legW}=d;
-  R.bone('root',null,0,0,0);
-  R.bone('hips','root',0,hip,0,d.hunch||0);
-  R.bone('spine','hips',0,spine,0);R.bone('chest','spine',0,chest,0,d.hunch?d.hunch*.6:0);
-  R.bone('neck','chest',0,neck,0,d.hunch?-d.hunch*1.3:0);R.bone('head','neck',0,d.headUp||.07,0);
-  for(const [s,k] of [['R',-1],['L',1]]){
-    R.bone('sh'+s,'chest',k*shW,neck*.72,0);R.bone('el'+s,'sh'+s,0,-upper,0);R.bone('wr'+s,'el'+s,0,-fore,0);
-    R.bone('th'+s,'hips',k*legW,-.03,0,-(d.hunch||0));R.bone('kn'+s,'th'+s,0,-thigh,0);R.bone('an'+s,'kn'+s,0,-shin,0);
-  }
-  R.leg={thigh,shin,hip:hip-.03,ankle:d.ankle||.05};
+// procedural surface patterns for the towers (bricks, boards, thatch, shingles, deck planks, rough stones)
+const PATTERNS=`
+float h12(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float patternShade(float pid,vec3 p,vec3 n0){vec3 n=abs(normalize(n0));bool top=n.y>max(n.x,n.z);vec2 uv=top?p.xz:(n.x>n.z?vec2(p.z,p.y):vec2(p.x,p.y));float s=1.;
+ if(pid<1.5){vec2 b=vec2(.62,.31);float row=floor(uv.y/b.y);float u=uv.x/b.x+mod(row,2.)*.5;vec2 f=vec2(fract(u),fract(uv.y/b.y));
+   float m=smoothstep(0.,.06,f.x)*smoothstep(1.,.94,f.x)*smoothstep(0.,.12,f.y)*smoothstep(1.,.88,f.y);float r=h12(vec2(floor(u),row));s=mix(.58,.86+.26*r,m)*(.96+.08*f.y);}
+ else if(pid<2.5){float u=uv.x/.3;float f=fract(u);float r=h12(vec2(floor(u),3.));float gr=.5+.5*sin(uv.y*16.+r*40.+sin(uv.y*2.7+r*9.)*2.5);
+   s=mix(.6,.9+.2*r,smoothstep(0.,.07,f)*smoothstep(1.,.93,f))*(.93+.1*gr);}
+ else if(pid<3.5){float a=uv.x*16.;float r=h12(vec2(floor(a),floor(uv.y*2.2)));float st=fract(uv.y*2.2);s=(.78+.32*r)*(.8+.25*smoothstep(0.,.85,st))*(.9+.1*sin(a*6.28));}
+ else if(pid<4.5){float row=floor(uv.y/.27);float u=uv.x/.34+mod(row,2.)*.5;float fv=fract(uv.y/.27);float fu=fract(u);
+   s=(.66+.4*fv)*(1.-pow(abs(fu-.5)*2.,4.)*.35)*(.88+.18*h12(vec2(floor(u),row)));}
+ else if(pid<5.5){vec2 q=top?p.xz:uv;float v=q.y/.28;float f=fract(v);float r=h12(vec2(floor(v),7.));float gr=.5+.5*sin(q.x*14.+r*30.);s=mix(.62,.92+.15*r,smoothstep(0.,.08,f)*smoothstep(1.,.92,f))*(.94+.08*gr);}
+ else{vec2 q=uv/.6;vec2 g=floor(q);float d1=9.,d2=9.;float id=0.;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 c=g+vec2(i,j);vec2 o=vec2(h12(c),h12(c+17.));float d=length(q-c-o);
+   if(d<d1){d2=d1;d1=d;id=h12(c+3.);}else if(d<d2)d2=d;}s=mix(.55,.85+.25*id,smoothstep(.02,.12,d2-d1));}
+ return s;}`;
+function charMaterial(decalTex){
+  const m=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.7,metalness:0});
+  m.onBeforeCompile=sh=>{sh.uniforms.decalMap={value:decalTex};
+    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 pbr;attribute vec2 fuv;attribute float dmask;varying vec4 vPbr;varying vec2 vFuv;varying float vMask;varying vec3 vOP;varying vec3 vON;')
+      .replace('#include <begin_vertex>','#include <begin_vertex>\nvPbr=pbr;vFuv=fuv;vMask=dmask;vOP=position;vON=normal;');
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D decalMap;varying vec4 vPbr;varying vec2 vFuv;varying float vMask;varying vec3 vOP;varying vec3 vON;float decalA;\n'+PATTERNS)
+      .replace('#include <color_fragment>','#include <color_fragment>\n{vec4 dc=texture2D(decalMap,vFuv);decalA=dc.a*vMask;diffuseColor.rgb=mix(diffuseColor.rgb,dc.rgb,decalA);}\n{float pid=floor(vPbr.w*255.+.5);if(pid>.5)diffuseColor.rgb*=patternShade(pid,vOP,vON);}')
+      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(max(vPbr.y,.05),.75,decalA);')
+      .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor=mix(vPbr.x,0.,decalA);')
+      .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*vPbr.z*.85;');};
+  m.customProgramCacheKey=()=>'char3d2';return m;
 }
+const OUTLINE=new THREE.MeshBasicMaterial({color:0x1d140e,side:THREE.BackSide});
+OUTLINE.onBeforeCompile=sh=>{sh.vertexShader=sh.vertexShader.replace('#include <skinning_vertex>','#include <skinning_vertex>\n transformed+=normalize(objectNormal)*0.0075;');};
 
-// ---------------- KNIGHT (亞瑟): silver plate, white tabard with red cross, red plume & cape, lion shield ----------------
-const C={steel:0xc9d0d8,steel2:0x8e98a3,gold:0xe0b04a,red:0xc8322a,red2:0x9b2420,white:0xf1ece0,leather:0x6b4524,dark:0x1d1a1e,skin:0xf0c49a,wood:0x9a6a3a};
-function knight(R){
-  humanBones(R,{hip:.84,thigh:.37,shin:.35,spine:.1,chest:.2,neck:.3,shW:.25,upper:.27,fore:.25,legW:.1,ankle:.07});
-  R.B.head.scale.setScalar(1.3);
-  R.bone('sword','wrR',0,-.05,.02,1.75,0,0);
-  R.bone('shield','elL',.08,-.13,0,0,0,0);
-  R.bone('plume0','head',0,.3,-.04,-.5);R.bone('plume1','plume0',0,.12,0,-.5);R.bone('plume2','plume1',0,.12,0,-.5);
-  R.bone('cape0','chest',0,.26,-.17,.08);R.bone('cape1','cape0',0,-.2,0);R.bone('cape2','cape1',0,-.2,0);R.bone('cape3','cape2',0,-.2,0);
-  // body
-  R.part(cyl(.2,.17,.18),'hips',C.steel,1,{p:V(0,-.02,0)});
-  R.part(torus(.185,.028),'hips',C.gold,1,{p:V(0,.07,0),r:[Math.PI/2,0,0]});
-  R.part(box(.07,.06,.03),'hips',C.gold,1,{p:V(0,.07,.19)});
-  R.part(box(.24,.34,.03),'hips',C.white,0,{p:V(0,-.17,.19),r:[.08,0,0]});R.part(box(.07,.34,.035),'hips',C.red,0,{p:V(0,-.17,.205),r:[.08,0,0]});
-  R.part(box(.24,.3,.03),'hips',C.white,0,{p:V(0,-.15,-.18),r:[-.08,0,0]});
-  R.part(cyl(.15,.17,.16),'spine',C.steel2,1,{p:V(0,.08,0)});
-  R.part(ball(.2),'chest',C.steel,1,{p:V(0,.13,.01),s:V(1.32,1.05,.98)});
-  R.part(box(.3,.34,.06),'chest',C.white,0,{p:V(0,.08,.15)});R.part(box(.075,.34,.065),'chest',C.red,0,{p:V(0,.08,.155)});R.part(box(.3,.075,.065),'chest',C.red,0,{p:V(0,.14,.155)});
-  R.part(torus(.09,.02),'chest',C.gold,1,{p:V(0,.3,0),r:[Math.PI/2,0,0]});
-  R.part(cyl(.07,.08,.1),'neck',0x5a5f66,1,{p:V(0,.0,0)});
-  // helmet (great helm)
-  R.part(cyl(.18,.17,.24,16),'head',C.steel,1,{p:V(0,.13,0)});R.part(new THREE.SphereGeometry(.18,16,8,0,Math.PI*2,0,Math.PI/2),'head',C.steel,1,{p:V(0,.25,0)});
-  R.part(box(.24,.028,.04),'head',C.dark,0,{p:V(0,.16,.165)});R.part(box(.03,.2,.03),'head',C.gold,1,{p:V(0,.17,.178)});
-  R.part(torus(.181,.014,20),'head',C.gold,1,{p:V(0,.25,0),r:[Math.PI/2,0,0]});
-  for(let i=0;i<4;i++)R.part(ball(.009,6,4),'head',C.dark,0,{p:V(.06+(i%2)*.03,.08+Math.floor(i/2)*.03,.172)});
-  R.part(ball(.035),'head',C.gold,1,{p:V(0,.3,-.02)});
-  R.part(ball(.07,10,8),'plume0',C.red,0,{p:V(0,.05,0),s:V(.8,1.4,.9)});R.part(ball(.075,10,8),'plume1',C.red2,0,{p:V(0,.06,0),s:V(.8,1.5,.9)});R.part(cone(.06,.2,8),'plume2',C.red,0,{p:V(0,.08,0)});
-  // cape
-  R.chain(cloth(.42,.56,.8,10,.07),['cape0','cape1','cape2','cape3'],.2,C.red);
-  // arms
-  for(const [s,k] of [['R',-1],['L',1]]){
-    R.part(new THREE.SphereGeometry(.13,12,8,0,Math.PI*2,0,Math.PI*.6),'sh'+s,C.steel,1,{p:V(k*.02,.01,0),r:[0,0,k*.35]});
-    R.part(torus(.105,.016),'sh'+s,C.gold,1,{p:V(k*.04,-.04,0),r:[Math.PI/2,0,k*.35]});
-    R.part(caps(.062,.16),'sh'+s,C.steel2,1,{p:V(0,-.05,0)});
-    R.part(ball(.07),'el'+s,C.steel,1);R.part(cone(.03,.07,6),'el'+s,C.steel,1,{p:V(0,0,-.07),r:[-Math.PI/2,0,0]});
-    R.part(limb(.058,.2,.05),'el'+s,C.steel,1,{p:V(0,-.02,0)});
-    R.part(box(.11,.11,.1),'wr'+s,C.steel2,1,{p:V(0,-.04,0)});R.part(box(.1,.05,.08),'wr'+s,C.steel,1,{p:V(0,-.1,.01)});
-    R.part(caps(.085,.24),'th'+s,C.steel2,1,{p:V(0,-.04,0)});
-    R.part(ball(.088),'kn'+s,C.steel,1,{p:V(0,0,.02)});R.part(cone(.05,.06,6),'kn'+s,C.gold,1,{p:V(0,0,.1),r:[Math.PI/2,0,0]});
-    R.part(limb(.075,.3,.06),'kn'+s,C.steel,1,{p:V(0,-.02,0)});
-    R.part(box(.12,.08,.24),'an'+s,C.steel2,1,{p:V(0,-.04,.05)});R.part(box(.11,.05,.08),'an'+s,C.steel,1,{p:V(0,-.02,.17),r:[.3,0,0]});
-  }
-  // sword
-  R.part(cyl(.022,.022,.14,8),'sword',C.leather,0,{p:V(0,.0,0)});R.part(box(.22,.035,.045),'sword',C.gold,1,{p:V(0,.08,0)});R.part(ball(.035),'sword',C.gold,1,{p:V(0,-.085,0)});
-  R.part(blade(.72,.075),'sword',0xe9eef3,1,{p:V(0,.09,0)});R.part(box(.012,.6,.02),'sword',0x9aa4ae,1,{p:V(0,.4,.0)});
-  // shield (Owen's lion shield drawing on the face)
-  const [sg,sf]=heater(.42,.52,.05);R.part(sg,'shield',C.steel2,1,{r:[0,Math.PI/2,0]});R.part(sf,'shield',0xffffff,3,{r:[0,Math.PI/2,0]});
+// ---------------- loading baked models ----------------
+const GEO={},MAT={};
+export async function loadChar(type,url,decalCanvas){
+  const buf=await (await fetch(url)).arrayBuffer();const dv=new DataView(buf);const hl=dv.getUint32(0,true);
+  const head=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,4,hl)));let off=4+hl;off+=(4-off%4)%4;
+  const take=(Ctor,n)=>{const a=new Ctor(buf,off,n);off+=a.byteLength;off+=(4-off%4)%4;return a;};
+  const nv=head.nv,pos=take(Float32Array,nv*3),nor=take(Int8Array,nv*4),col=take(Uint8Array,nv*4),pbr=take(Uint8Array,nv*4),fuv=take(Uint16Array,nv*2),si=take(Uint8Array,nv*4),sw=take(Uint8Array,nv*4);
+  const idx=take(head.big?Uint32Array:Uint16Array,head.ni);
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  const nf=new Float32Array(nv*3);for(let i=0;i<nv;i++){nf[i*3]=nor[i*4]/127;nf[i*3+1]=nor[i*4+1]/127;nf[i*3+2]=nor[i*4+2]/127;}g.setAttribute('normal',new THREE.BufferAttribute(nf,3));
+  const ib=new THREE.InterleavedBuffer(col,4);g.setAttribute('color',new THREE.InterleavedBufferAttribute(ib,3,0,true));g.setAttribute('dmask',new THREE.InterleavedBufferAttribute(ib,1,3,true));
+  g.setAttribute('pbr',new THREE.BufferAttribute(pbr,4,true));g.setAttribute('fuv',new THREE.BufferAttribute(fuv,2,true));
+  g.setAttribute('skinIndex',new THREE.BufferAttribute(si,4));g.setAttribute('skinWeight',new THREE.BufferAttribute(sw,4,true));
+  g.setIndex(new THREE.BufferAttribute(idx,1));g.computeBoundingSphere();
+  GEO[type]=g;let tex=null;
+  if(decalCanvas){tex=new THREE.CanvasTexture(decalCanvas);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8;}
+  else{const c=document.createElement('canvas');c.width=c.height=4;tex=new THREE.CanvasTexture(c);}
+  MAT[type]=charMaterial(tex);
 }
-// ---------------- GUARD (兵營士兵): kettle helmet, blue tunic, leather vest, round shield ----------------
-function guard(R){
-  humanBones(R,{hip:.66,thigh:.3,shin:.28,spine:.08,chest:.16,neck:.25,shW:.2,upper:.22,fore:.2,legW:.085,ankle:.07,headUp:.06});
-  R.B.head.scale.setScalar(1.2);R.bone('sword','wrR',0,-.05,.02,1.75,0,0);R.bone('shield','elL',.07,-.1,0);
-  R.part(cyl(.16,.2,.2),'hips',0x5c3a20,0,{p:V(0,-.06,0)});R.part(torus(.165,.022),'hips',0x3b2414,0,{p:V(0,.04,0),r:[Math.PI/2,0,0]});R.part(box(.06,.05,.03),'hips',C.gold,1,{p:V(0,.04,.17)});
-  R.part(cyl(.13,.15,.14),'spine',0x3f73b8,0,{p:V(0,.06,0)});
-  R.part(ball(.17),'chest',0x3f73b8,0,{p:V(0,.1,0),s:V(1.2,1.05,.95)});R.part(ball(.172),'chest',0x7a5030,0,{p:V(0,.07,.0),s:V(1.1,.9,.95)});
-  R.part(cyl(.05,.055,.08),'neck',C.skin,0);
-  // head & face
-  R.part(ball(.17,16,12),'head',C.skin,0,{p:V(0,.15,0),s:V(1,.98,.95)});
-  for(const k of[-1,1]){R.part(ball(.022,8,6),'head',C.dark,0,{p:V(k*.06,.15,.155),s:V(.8,1.2,.6)});R.part(box(.06,.014,.02),'head',0x4a2e1c,0,{p:V(k*.06,.2,.155),r:[0,0,-k*.15]});R.part(ball(.035,8,6),'head',C.skin,0,{p:V(k*.165,.14,0)});}
-  R.part(ball(.022,8,6),'head',0xe8a880,0,{p:V(0,.12,.17)});R.part(box(.05,.01,.01),'head',0x7a3b2a,0,{p:V(0,.075,.158)});
-  R.part(new THREE.SphereGeometry(.19,16,8,0,Math.PI*2,0,Math.PI/2),'head',C.steel,1,{p:V(0,.19,0),s:V(1,1.05,1)});R.part(cyl(.25,.25,.025,20),'head',C.steel2,1,{p:V(0,.19,0)});
-  R.part(torus(.19,.012,20),'head',0x6d7680,1,{p:V(0,.205,0),r:[Math.PI/2,0,0]});
-  for(const [s,k] of [['R',-1],['L',1]]){
-    R.part(ball(.075),'sh'+s,0x3f73b8,0);R.part(caps(.05,.14),'sh'+s,0x3f73b8,0,{p:V(0,-.03,0)});
-    R.part(ball(.05),'el'+s,0x3f73b8,0);R.part(limb(.05,.17,.045),'el'+s,0x7a5030,0);R.part(ball(.055,10,8),'wr'+s,0x6b4524,0,{p:V(0,-.03,0)});
-    R.part(caps(.068,.2),'th'+s,0x6b4f35,0,{p:V(0,-.03,0)});R.part(ball(.065),'kn'+s,0x6b4f35,0);R.part(limb(.065,.24,.058),'kn'+s,0x5a3a20,0);
-    R.part(box(.1,.08,.2),'an'+s,0x4a2e18,0,{p:V(0,-.03,.04)});
-  }
-  R.part(cyl(.02,.02,.11,8),'sword',C.leather,0);R.part(box(.14,.03,.035),'sword',0x8e98a3,1,{p:V(0,.065,0)});R.part(blade(.42,.06),'sword',0xe3e8ee,1,{p:V(0,.075,0)});
-  const sh=cyl(.2,.2,.04,20);R.part(sh,'shield',0x8a5a30,0,{r:[0,0,Math.PI/2]});R.part(torus(.2,.018,20),'shield',0x8e98a3,1,{r:[0,Math.PI/2,0]});
-  R.part(ball(.06,10,8),'shield',0xc9d0d8,1,{p:V(.03,0,0),s:V(.6,1,1)});
-  for(let i=0;i<3;i++)R.part(box(.005,.38,.012),'shield',0x5a3a1e,0,{p:V(.022,0,(i-1)*.1)});
-}
-// ---------------- GOBLIN pirate: green skin, huge ears, long nose, bandana, leather harness, curved cutlass ----------------
-function goblin(R){
-  const G=0x7fb23a,G2=0x5f8f2a;
-  humanBones(R,{hip:.56,thigh:.26,shin:.26,spine:.08,chest:.15,neck:.2,shW:.19,upper:.22,fore:.22,legW:.1,ankle:.06,hunch:.32,headUp:.04});
-  R.bone('sword','wrR',0,-.05,.02,1.7,0,0);
-  for(const [s,k] of [['R',-1],['L',1]]){R.bone('ear'+s,'head',k*.18,.16,-.02,0,0,k*1.4);R.bone('ear'+s+'2','ear'+s,0,.15,0,0,0,0);}
-  R.bone('tail0','head',0,.22,-.15,-1.6);R.bone('tail1','tail0',0,-.1,0);
-  R.part(cyl(.14,.17,.18,9),'hips',0x6a4426,0,{p:V(0,-.06,0)});
-  for(let i=0;i<7;i++){const a=i/7*Math.PI*2;R.part(cone(.04,.09,4),'hips',0x5a3820,0,{p:V(Math.sin(a)*.15,-.17,Math.cos(a)*.15),r:[Math.PI,0,0]});}
-  R.part(torus(.15,.02),'hips',0x3b2414,0,{p:V(0,.02,0),r:[Math.PI/2,0,0]});R.part(ball(.055,8,6),'hips',0x4a3020,0,{p:V(.14,-.04,.06)});
-  R.part(cyl(.12,.13,.12),'spine',G,0,{p:V(0,.05,0)});
-  R.part(ball(.15),'chest',G,0,{p:V(0,.08,0),s:V(1.2,1.05,.95)});
-  R.part(box(.05,.36,.03),'chest',0x6a4426,0,{p:V(.02,.07,.13),r:[0,0,.7]});R.part(box(.05,.36,.03),'chest',0x6a4426,0,{p:V(.02,.07,-.13),r:[0,0,.7]});
-  R.part(ball(.025,6,4),'chest',0xb08a50,1,{p:V(.0,.09,.15)});
-  R.part(cyl(.05,.055,.08),'neck',G,0);
-  // head
-  R.part(ball(.2,16,12),'head',G,0,{p:V(0,.14,.02),s:V(1.05,.92,1)});
-  R.part(cone(.045,.2,8),'head',G2,0,{p:V(0,.11,.27),r:[Math.PI/2+.5,0,0]});
-  for(const k of[-1,1]){R.part(ball(.04,10,8),'head',0xf4e05a,2,{p:V(k*.075,.17,.18)});R.part(ball(.016,6,4),'head',0x200a05,2,{p:V(k*.075,.17,.215)});
-    R.part(box(.09,.02,.03),'head',0x2f4a14,0,{p:V(k*.075,.215,.18),r:[0,0,k*.4]});}
-  R.part(box(.13,.025,.03),'head',0xf6f0d8,0,{p:V(0,.05,.18),r:[.2,0,0]});R.part(box(.15,.02,.04),'head',0x3a1a10,0,{p:V(0,.035,.17)});
-  R.part(new THREE.SphereGeometry(.205,16,8,0,Math.PI*2,0,Math.PI*.45),'head',0x2e3f5a,0,{p:V(0,.15,.0),s:V(1.06,1,1.04)});
-  R.part(ball(.04,8,6),'head',0x2e3f5a,0,{p:V(0,.22,-.18)});
-  for(const s of['R','L']){R.part(cone(.08,.2,8),'ear'+s,G,0,{p:V(0,.08,0),s:V(1,1,.35)});R.part(cone(.05,.18,8),'ear'+s+'2',G,0,{p:V(0,.08,0),s:V(1,1,.35)});R.part(cone(.04,.16,6),'ear'+s,0xd98a7a,0,{p:V(0,.08,.012),s:V(1,1,.2)});}
-  R.part(box(.06,.12,.012),'tail0',0x2e3f5a,0,{p:V(0,-.05,0)});R.part(box(.05,.12,.012),'tail1',0x2e3f5a,0,{p:V(0,-.05,0)});
-  for(const [s,k] of [['R',-1],['L',1]]){
-    R.part(ball(.055),'sh'+s,G,0);R.part(caps(.042,.17),'sh'+s,G,0,{p:V(0,-.02,0)});R.part(ball(.045),'el'+s,G,0);R.part(limb(.042,.2,.038),'el'+s,G,0);
-    R.part(cyl(.05,.05,.06,8),'el'+s,0x6a4426,0,{p:V(0,-.15,0)});R.part(ball(.06,10,8),'wr'+s,G2,0,{p:V(0,-.04,.0),s:V(1,1.1,1.2)});
-    R.part(caps(.055,.17),'th'+s,G,0,{p:V(0,-.03,0)});R.part(ball(.055),'kn'+s,G,0);R.part(limb(.05,.22,.045),'kn'+s,G,0);
-    R.part(cyl(.055,.055,.07,8),'kn'+s,0x6a4426,0,{p:V(0,-.12,0)});
-    R.part(box(.11,.06,.22),'an'+s,G2,0,{p:V(0,-.03,.06)});for(let t=0;t<3;t++)R.part(ball(.025,6,4),'an'+s,G2,0,{p:V((t-1)*.035,-.04,.17)});
-  }
-  R.part(cyl(.02,.02,.11,8),'sword',0x3b2414,0);R.part(box(.12,.03,.03),'sword',0x6d6050,1,{p:V(0,.06,0)});R.part(blade(.48,.08,.06),'sword',0xb9b2a6,1,{p:V(0,.07,0)});
-}
-// ---------------- OCTOPUS sea monster: big head, glowing eyes, 8 tentacles x 6 joints, one hook, sailor hat ----------------
-function octo(R){
-  const T=0x2f6f7f,T2=0x3f8f9a,S=0x9fd0c8;
-  R.bone('root',null,0,0,0);R.bone('body','root',0,.42,0);R.bone('head','body',0,.12,0);R.bone('hat','head',.16,.62,-.05,0,0,-.35);
-  const N=8,seg=.13;R.tent=[];
-  for(let i=0;i<N;i++){const a=i/N*Math.PI*2+Math.PI/N;const names=[];
-    const base=R.bone('t'+i,'body',Math.sin(a)*.24,.02,Math.cos(a)*.24,0,a,0);base.userData.a=a;
-    let par='t'+i;const t0=R.bone('t'+i+'_0',par,0,0,0,0,0,0);t0.rotation.x=0;names.push('t'+i+'_0');par='t'+i+'_0';
-    for(let k=1;k<6;k++){R.bone('t'+i+'_'+k,par,0,-seg,0);names.push('t'+i+'_'+k);par='t'+i+'_'+k;}
-    R.tent.push(names);
-    R.chain(taper(.085,.02,seg*6,24,8),names,seg,i%2?T:T2);
-    if(i===2)R.part(new THREE.TorusGeometry(.07,.015,6,12,Math.PI*1.3),names[5],0xc9cfd6,1,{p:V(0,-.1,.05),r:[0,Math.PI/2,0]});
-  }
-  R.part(ball(.33,18,14),'body',T,0,{p:V(0,.05,0),s:V(1,.75,1)});
-  R.part(ball(.36,20,16),'head',T,0,{p:V(0,.36,-.05),s:V(1,1.15,1.05)});
-  for(let i=0;i<14;i++){const a=hash(i)*6.28,b=hash(i+20)*1.2+.1;R.part(ball(.03+hash(i+5)*.03,6,5),'head',S,0,{p:V(Math.sin(a)*Math.cos(b)*.36,.36+Math.sin(b)*.4,Math.cos(a)*Math.cos(b)*.37-.05)});}
-  for(const k of[-1,1]){R.part(ball(.085,12,10),'head',0xffe040,2,{p:V(k*.13,.2,.27)});R.part(box(.03,.09,.03),'head',0x101010,2,{p:V(k*.13,.2,.355)});
-    R.part(box(.15,.04,.06),'head',0x1f4f5a,0,{p:V(k*.13,.31,.28),r:[0,0,k*.45]});}
-  R.part(torus(.36,.04,24),'head',0x4a5a3a,0,{p:V(0,.42,-.05),r:[Math.PI/2-.2,0,0]});
-  R.part(cyl(.13,.15,.1,16),'hat',0xf2f2f2,0);R.part(torus(.15,.03,16),'hat',0x3b5a8a,0,{p:V(0,-.04,0),r:[Math.PI/2,0,0]});R.part(ball(.03),'hat',0x3b5a8a,0,{p:V(0,.06,0)});
-}
-
-// ---------------- LIGHTHOUSE CRAB boss (燈塔蟹, from Owen's pose sheet): red crab carrying a lighthouse on rocks ----------------
-function star(r){const sh=new THREE.Shape();for(let i=0;i<10;i++){const a=i/10*Math.PI*2+Math.PI/2,rr=i%2?r*.45:r;const x=Math.cos(a)*rr,y=Math.sin(a)*rr;i?sh.lineTo(x,y):sh.moveTo(x,y);}
-  const g=new THREE.ExtrudeGeometry(sh,{depth:.03,bevelEnabled:true,bevelSize:.01,bevelThickness:.01,bevelSegments:1});return g;}
-function crab(R){
-  const RED=0xd23a26,RED2=0xa82418,BEL=0xf0a070,ROCK=0x8d8a86;
-  R.bone('root',null,0,0,0);R.bone('body','root',0,.55,0);R.bone('mouth','body',0,-.02,.5);
-  for(const [s,k] of [['R',-1],['L',1]]){
-    R.bone('eye'+s,'body',k*.16,.18,.42,-.2,0,-k*.15);
-    R.bone('arm'+s,'body',k*.5,.02,.38,0,k*.5,0);R.bone('fore'+s,'arm'+s,0,0,.34,0,0,0);R.bone('claw'+s,'fore'+s,0,0,.3);R.bone('jaw'+s,'claw'+s,0,-.05,.04);
-    for(let i=0;i<4;i++){const z=.22-i*.2;R.bone('l'+s+i,'body',k*.55,-.05,z,0,(i-1.5)*-.35*k,k*1.35);R.bone('l'+s+i+'k','l'+s+i,0,-.28,0,0,0,-k*1.95);R.bone('l'+s+i+'t','l'+s+i+'k',0,-.32,0,0,0,-k*.25);}
-  }
-  R.bone('house','body',0,.28,-.08);
-  // shell
-  R.part(ball(.62,20,14),'body',RED,0,{s:V(1.15,.55,.9)});R.part(ball(.6,18,10),'body',BEL,0,{p:V(0,-.08,.02),s:V(1.05,.35,.85)});
-  for(let i=0;i<9;i++){const a=i/9*Math.PI*2;R.part(cone(.05,.12,6),'body',RED2,0,{p:V(Math.sin(a)*.66,.06,Math.cos(a)*.52),r:[Math.cos(a)*.9,0,-Math.sin(a)*.9]});}
-  R.part(box(.36,.09,.06),'mouth',0x3a0c08,0);for(let i=0;i<4;i++)R.part(cone(.025,.06,4),'mouth',0xfff6e0,0,{p:V(-.12+i*.08,.04,.03),r:[Math.PI,0,0]});
-  for(const [s,k] of [['R',-1],['L',1]]){
-    R.part(cyl(.035,.045,.22,8),'eye'+s,RED,0,{p:V(0,.1,0)});R.part(ball(.085,12,10),'eye'+s,0xffffff,2,{p:V(0,.24,0)});R.part(ball(.04,8,6),'eye'+s,0x111111,2,{p:V(0,.24,.07)});
-    R.part(box(.16,.04,.05),'eye'+s,0x5a1008,0,{p:V(k*.02,.33,.03),r:[0,0,k*.5]});
-    R.part(ball(.1,10,8),'arm'+s,RED,0,{s:V(1,1,1.8),p:V(0,0,.17)});R.part(ball(.11,10,8),'fore'+s,RED,0,{s:V(1,1,1.6),p:V(0,0,.15)});
-    R.part(ball(.2,14,10),'claw'+s,RED,0,{s:V(.8,1,1.3),p:V(0,.03,.12)});R.part(cone(.1,.32,8),'claw'+s,RED,0,{p:V(0,.06,.38),r:[Math.PI/2,0,0],s:V(1,1,.6)});
-    R.part(cone(.08,.3,8),'jaw'+s,RED2,0,{p:V(0,-.02,.3),r:[Math.PI/2,0,0],s:V(1,1,.55)});
-    for(let i=0;i<3;i++)R.part(cone(.02,.05,4),'jaw'+s,0xfff0d0,0,{p:V(0,.03,.2+i*.08)});
-    for(let i=0;i<4;i++){R.part(limb(.06,.3,.05),'l'+s+i,RED,0);R.part(ball(.055,8,6),'l'+s+i+'k',RED2,0);R.part(limb(.05,.34,.012),'l'+s+i+'k',RED,0);}
-  }
-  // lighthouse on rocks, with seaweed and a starfish
-  for(let i=0;i<7;i++){const a=i/7*Math.PI*2;R.part(jit(ball(.16,8,6),.4,i),'house',ROCK,0,{p:V(Math.sin(a)*.3,0,Math.cos(a)*.26),s:V(1.2,.8,1.1)});}
-  R.part(jit(ball(.24,8,6),.3,9),'house',ROCK,0,{p:V(0,.05,0)});
-  for(let i=0;i<6;i++)R.part(cyl(.14-i*.012,.15-i*.012,.14,14),'house',i%2?0xf2f2ee:0xd03028,0,{p:V(0,.2+i*.14,0)});
-  R.part(cyl(.13,.13,.04,14),'house',0x2b2b2b,1,{p:V(0,1.04,0)});R.part(torus(.13,.012,16),'house',0x2b2b2b,1,{p:V(0,1.07,0),r:[Math.PI/2,0,0]});
-  R.part(cyl(.08,.08,.14,10),'house',0xfff08a,2,{p:V(0,1.13,0)});R.part(cone(.12,.14,12),'house',0xc02820,0,{p:V(0,1.27,0)});R.part(ball(.025),'house',0xffd040,1,{p:V(0,1.35,0)});
-  for(let i=0;i<5;i++){const a=i*1.3;R.part(cone(.045,.32,5),'house',i%2?0x2f8a6a:0x3aa07a,0,{p:V(Math.sin(a)*.36,.12,Math.cos(a)*.3),r:[Math.cos(a)*.4,0,-Math.sin(a)*.4]});}
-  R.part(star(.11),'house',0xf2c231,0,{p:V(.05,.25,.2),r:[-.3,0,.2]});
-  R.part(ball(.05,8,6),'house',0xf4e4c8,0,{p:V(-.26,.12,.18)});R.part(ball(.04,8,6),'house',0xf8d8d0,0,{p:V(.3,.1,.1)});
-}
-
-// ---------------- 小安 (girl from Owen's pose sheet): brown bob hair, yellow shirt, patched green overalls, star wand ----------------
-function girl(R){
-  const SK=0xf6caa0,HA=0x7a4a2a,HA2=0x5e3820,SH=0xf2c64a,OV=0x5f9a3e,OV2=0x4a7f30,BO=0x7a4a24;
-  humanBones(R,{hip:.5,thigh:.23,shin:.22,spine:.07,chest:.13,neck:.2,shW:.15,upper:.17,fore:.16,legW:.075,ankle:.055,headUp:.05});
-  R.B.head.scale.setScalar(1.4);
-  R.bone('wand','wrR',0,-.04,.015,1.7,0,0);
-  R.bone('hair0','head',0,.18,-.13,.15);R.bone('hair1','hair0',0,-.08,0);R.bone('hair2','hair1',0,-.08,0);
-  // overalls + shirt
-  R.part(cyl(.12,.14,.15,12),'hips',OV,0,{p:V(0,-.03,0)});
-  R.part(cyl(.1,.115,.12),'spine',OV,0,{p:V(0,.05,0)});
-  R.part(ball(.12),'chest',SH,0,{p:V(0,.07,0),s:V(1.15,1,.95)});R.part(box(.17,.14,.04),'chest',OV,0,{p:V(0,.04,.1)});
-  R.part(box(.05,.05,.01),'chest',0x4a8fd0,0,{p:V(.04,.05,.122)});
-  for(const k of[-1,1])R.part(box(.025,.17,.02),'chest',OV2,0,{p:V(k*.06,.12,.105),r:[-.15,0,0]});
-  R.part(box(.05,.05,.01),'hips',0xe07a3a,0,{p:V(-.06,-.02,.14)});R.part(box(.045,.045,.01),'hips',0xd04a4a,0,{p:V(.07,-.07,.13)});
-  R.part(cyl(.04,.045,.06),'neck',SK,0);
-  // head, face, hair
-  R.part(ball(.15,18,14),'head',SK,0,{p:V(0,.13,0)});
-  for(const k of[-1,1]){R.part(ball(.026,10,8),'head',0x2a1a14,0,{p:V(k*.055,.13,.13),s:V(.85,1.15,.6)});R.part(ball(.008,6,4),'head',0xffffff,2,{p:V(k*.05,.14,.146)});
-    R.part(ball(.022,8,6),'head',0xf39a9a,0,{p:V(k*.085,.09,.118),s:V(1.2,.7,.4)});R.part(ball(.028,8,6),'head',SK,0,{p:V(k*.148,.12,0)});}
-  R.part(new THREE.TorusGeometry(.03,.008,6,10,Math.PI),'head',0x9a3a2a,0,{p:V(0,.085,.142),r:[0,0,Math.PI]});
-  R.part(new THREE.SphereGeometry(.165,18,12,0,Math.PI*2,0,Math.PI*.55),'head',HA,0,{p:V(0,.14,-.012),s:V(1.05,1.05,1.05)});
-  R.part(ball(.1,12,8),'head',HA,0,{p:V(0,.245,.08),s:V(1.5,.45,.8)});
-  for(const k of[-1,1])R.part(ball(.075,10,8),'head',HA2,0,{p:V(k*.135,.08,-.03),s:V(.6,1.3,.9)});
-  R.part(ball(.13,12,10),'hair0',HA,0,{p:V(0,-.06,0),s:V(1.25,1,.6)});R.part(ball(.1,10,8),'hair1',HA2,0,{p:V(0,-.05,0),s:V(1.3,1,.55)});R.part(ball(.07,8,6),'hair2',HA,0,{p:V(0,-.04,0),s:V(1.3,1,.5)});
-  for(const [s,k] of [['R',-1],['L',1]]){
-    R.part(ball(.045),'sh'+s,SH,0);R.part(caps(.034,.11),'sh'+s,SH,0,{p:V(0,-.02,0)});R.part(ball(.033),'el'+s,SK,0);R.part(limb(.032,.13,.028),'el'+s,SK,0);R.part(ball(.035,8,6),'wr'+s,SK,0,{p:V(0,-.025,0)});
-    R.part(caps(.05,.15),'th'+s,OV,0,{p:V(0,-.02,0)});R.part(ball(.045),'kn'+s,SK,0);R.part(limb(.04,.14,.036),'kn'+s,SK,0);
-    R.part(cyl(.05,.045,.1,10),'kn'+s,BO,0,{p:V(0,-.17,0)});R.part(box(.08,.06,.15),'an'+s,BO,0,{p:V(0,-.025,.035)});
-  }
-  R.part(cyl(.012,.012,.3,6),'wand',0x9a6a3a,0,{p:V(0,.1,0)});R.part(star(.06),'wand',0xffd23a,2,{p:V(0,.28,-.015)});
-}
-// ---------------- 小澈 (shark boy): shark hoodie with fin, teeth and tail, teal tunic, glowing blue sword ----------------
-function shark(R){
-  const BL=0x3f78c8,BL2=0x2d5ea8,BE=0xe9eef2,SK=0xf4c49a,TU=0x2f8f8a,BR=0x7a4a24;
-  humanBones(R,{hip:.52,thigh:.24,shin:.23,spine:.07,chest:.14,neck:.2,shW:.16,upper:.18,fore:.17,legW:.08,ankle:.055,headUp:.05});
-  R.B.head.scale.setScalar(1.4);
-  R.bone('sword','wrR',0,-.04,.015,1.7,0,0);
-  R.bone('tail0','hips',0,0,-.12,1.1);R.bone('tail1','tail0',0,-.12,0);R.bone('tail2','tail1',0,-.12,0);
-  R.part(cyl(.12,.14,.14,12),'hips',TU,0,{p:V(0,-.03,0)});R.part(torus(.125,.018),'hips',BR,0,{p:V(0,.03,0),r:[Math.PI/2,0,0]});
-  R.part(cyl(.1,.12,.12),'spine',TU,0,{p:V(0,.05,0)});R.part(ball(.13),'chest',BL,0,{p:V(0,.07,0),s:V(1.15,1,.95)});
-  R.part(box(.03,.2,.02),'chest',BR,0,{p:V(0,.06,.11),r:[0,0,.6]});
-  R.part(cyl(.04,.045,.06),'neck',SK,0);
-  R.part(ball(.12,16,12),'head',SK,0,{p:V(0,.11,.08)});
-  for(const k of[-1,1]){R.part(ball(.022,8,6),'head',0x2a1a14,0,{p:V(k*.045,.115,.19),s:V(.85,1.15,.6)});R.part(ball(.007,6,4),'head',0xffffff,2,{p:V(k*.04,.125,.203)});R.part(ball(.02,8,6),'head',0xf39a9a,0,{p:V(k*.075,.08,.175),s:V(1.2,.7,.4)});}
-  R.part(new THREE.TorusGeometry(.025,.007,6,10,Math.PI),'head',0x9a3a2a,0,{p:V(0,.07,.195),r:[0,0,Math.PI]});
-  R.part(ball(.07,10,8),'head',0x6a3a1a,0,{p:V(0,.2,.14),s:V(1.5,.45,.7)});
-  // hoodie = shark head around the face
-  R.part(ball(.2,18,14),'head',BL,0,{p:V(0,.16,-.08),s:V(1,1.05,1.05)});R.part(ball(.18,16,10),'head',BE,0,{p:V(0,.02,-.06),s:V(1.05,.45,1.05)});
-  for(let i=0;i<12;i++){const a=(i/11-.5)*2.6;R.part(cone(.018,.045,4),'head',0xffffff,0,{p:V(Math.sin(a)*.15,.12+Math.cos(a)*.14,.12),r:[Math.PI,0,a]});}
-  R.part(cone(.07,.18,4),'head',BL2,0,{p:V(0,.36,-.06),r:[-.4,0,0],s:V(.35,1,1)});
-  for(const k of[-1,1]){R.part(ball(.035,10,8),'head',0xffffff,2,{p:V(k*.12,.27,.04)});R.part(ball(.02,8,6),'head',0x111111,2,{p:V(k*.125,.27,.07)});
-    R.part(cone(.04,.12,4),'head',BL2,0,{p:V(k*.19,.08,-.02),r:[0,0,-k*1.9],s:V(.3,1,1)});}
-  R.part(cone(.08,.16,6),'tail0',BL,0,{p:V(0,-.06,0),r:[Math.PI,0,0],s:V(1,1,.7)});R.part(cone(.06,.14,6),'tail1',BL,0,{p:V(0,-.06,0),r:[Math.PI,0,0],s:V(1,1,.6)});
-  R.part(cone(.09,.12,4),'tail2',BL2,0,{p:V(0,-.06,0),s:V(1,1,.25)});
-  for(const [s,k] of [['R',-1],['L',1]]){
-    R.part(ball(.045),'sh'+s,BL,0);R.part(caps(.035,.12),'sh'+s,BL,0,{p:V(0,-.02,0)});R.part(ball(.034),'el'+s,TU,0);R.part(limb(.034,.14,.03),'el'+s,TU,0);
-    R.part(ball(.042,8,6),'wr'+s,BR,0,{p:V(0,-.025,0)});
-    R.part(caps(.052,.15),'th'+s,TU,0,{p:V(0,-.02,0)});R.part(ball(.045),'kn'+s,TU,0);R.part(limb(.045,.14,.04),'kn'+s,TU,0);
-    R.part(cyl(.055,.05,.11,10),'kn'+s,BR,0,{p:V(0,-.17,0)});R.part(box(.09,.06,.15),'an'+s,BR,0,{p:V(0,-.025,.035)});
-  }
-  R.part(cyl(.016,.016,.09,8),'sword',BR,0);R.part(box(.1,.025,.03),'sword',0x3a6aa8,1,{p:V(0,.05,0)});R.part(blade(.42,.07),'sword',0x7fe6ff,2,{p:V(0,.06,0)});
-}
-function jit(g,a,seed){const p=g.attributes.position;for(let i=0;i<p.count;i++){const k=1+(hash(i*3+seed*17)-.5)*a;p.setXYZ(i,p.getX(i)*k,p.getY(i)*k,p.getZ(i)*k);}g.computeVertexNormals();return g;}
-function hash(i){const x=Math.sin(i*127.1+311.7)*43758.5453;return x-Math.floor(x);}
-
-// ---------------- animation ----------------
-const DEFS={knight:{fn:knight,scale:1},guard:{fn:guard,scale:1},goblin:{fn:goblin,scale:1},octo:{fn:octo,scale:1},crab:{fn:crab,scale:1},girl:{fn:girl,scale:1},shark:{fn:shark,scale:1}};
-const CACHE={};
 export function makeChar(type){
-  const R=new Rig(!CACHE[type]);DEFS[type].fn(R);const out=R.finish(CACHE[type]);CACHE[type]=out.geo;
-  const c=new Char(type,out,R);return c;
+  const R=new Rig();BONES[type](R);const root=R.list[0];
+  const mesh=new THREE.SkinnedMesh(GEO[type],MAT[type]);mesh.add(root);mesh.updateMatrixWorld(true);const sk=new THREE.Skeleton(R.list);mesh.bind(sk);
+  const ol=new THREE.SkinnedMesh(GEO[type],OUTLINE);ol.bind(sk,mesh.bindMatrix);mesh.add(ol);
+  mesh.castShadow=true;mesh.frustumCulled=false;ol.frustumCulled=false;
+  return new Char(type,{mesh,B:R.B},R);
 }
 const SW={ // attack keyframes: t (0..1) and pose offsets
   knight:[[0,{}],[.18,{hips:[.3,0,0],spine:[.15,0,0],chest:[.1,0,0],shR:[-.2,0,0],elR:[-1.3,0,0],crouch:.13}],
@@ -353,7 +95,7 @@ const SW={ // attack keyframes: t (0..1) and pose offsets
 function samplePose(keys,t){let i=0;while(i<keys.length-2&&keys[i+1][0]<=t)i++;const [ta,a]=keys[i],[tb,b]=keys[i+1],k=ease(clamp((t-ta)/(tb-ta),0,1));
   const SC=n=>n==='lunge'||n==='jump'||n==='crouch'||n==='tuck'||n==='flip';const out={};for(const n of new Set([...Object.keys(a),...Object.keys(b)])){const va=a[n]??(SC(n)?0:[0,0,0]),vb=b[n]??(SC(n)?0:[0,0,0]);out[n]=SC(n)?lerp(va,vb,k):[lerp(va[0],vb[0],k),lerp(va[1],vb[1],k),lerp(va[2],vb[2],k)];}return out;}
 
-class Char{
+export class Char{
   constructor(type,out,R){this.type=type;this.mesh=out.mesh;this.B=out.B;this.leg=R.leg;this.tent=R.tent;
     this.phase=Math.random()*6;this.t=Math.random()*10;this.heading=0;this.vel=0;this.atk=-1;this.hit=0;this.dead=0;
     this.spring={};this.prevHeading=0;this.lean=0;this.walkW=0;}
@@ -456,3 +198,10 @@ class Char{
     if(s.dead!=null){const k=ease(clamp(s.dead,0,1));B.body.position.y=.42-k*.3;B.root.scale.set(1+k*.3,1-k*.6,1+k*.3);}else B.root.scale.set(1,1,1);
   }
 }
+
+// ---------------- static baked meshes (towers) ----------------
+const OUTLINE_S=new THREE.MeshBasicMaterial({color:0x2a1d14,side:THREE.BackSide});
+OUTLINE_S.onBeforeCompile=sh=>{sh.vertexShader=sh.vertexShader.replace('#include <begin_vertex>','vec3 transformed=position+normalize(normal)*0.05;');};
+export async function loadStatic(name,url){await loadChar(name,url,null);}
+export function makeStatic(name){const m=new THREE.Mesh(GEO[name],MAT[name]);m.castShadow=m.receiveShadow=true;const o=new THREE.Mesh(GEO[name],OUTLINE_S);m.add(o);
+  GEO[name].computeBoundingBox();m.userData.h=GEO[name].boundingBox.max.y;return m;}
